@@ -1,0 +1,287 @@
+[
+  {
+    "full_name": "pallets/flask",
+    "expected": "MAINTAINED",
+    "reason": "Active development, recent releases, healthy issue/PR flow"
+  },
+  {
+    "full_name": "django/django",
+    "expected": "MAINTAINED",
+    "reason": "Active, regular releases, large community"
+  },
+  {
+    "full_name": "requests/requests",
+    "expected": "MAINTAINED",
+    "reason": "Still actively maintained, recent security fixes"
+  },
+  {
+    "full_name": "psf/black",
+    "expected": "MAINTAINED",
+    "reason": "Active, frequent releases"
+  },
+  {
+    "full_name": "pytest-dev/pytest",
+    "expected": "MAINTAINED",
+    "reason": "Active development"
+  },
+  {
+    "full_name": "tiangolo/fastapi",
+    "expected": "MAINTAINED",
+    "reason": "Active, growing"
+  },
+  {
+    "full_name": "pydantic/pydantic",
+    "expected": "MAINTAINED",
+    "reason": "Active, v2 rewrite recently"
+  },
+  {
+    "full_name": "sqlalchemy/sqlalchemy",
+    "expected": "MAINTAINED",
+    "reason": "Active, 2.0 release recent"
+  },
+  {
+    "full_name": "encode/httpx",
+    "expected": "MAINTAINED",
+    "reason": "Active development"
+  },
+  {
+    "full_name": "microsoft/vscode",
+    "expected": "MAINTAINED",
+    "reason": "Very active, monthly releases"
+  },
+  {
+    "full_name": "facebook/react",
+    "expected": "MAINTAINED",
+    "reason": "Active, major releases"
+  },
+  {
+    "full_name": "vuejs/vue",
+    "expected": "MAINTAINED",
+    "reason": "Active, Vue 3 active"
+  },
+  {
+    "full_name": "sveltejs/svelte",
+    "expected": "MAINTAINED",
+    "reason": "Active, Svelte 5 recent"
+  },
+  {
+    "full_name": "rust-lang/rust",
+    "expected": "MAINTAINED",
+    "reason": "Active, 6-week releases"
+  },
+  {
+    "full_name": "golang/go",
+    "expected": "MAINTAINED",
+    "reason": "Active, regular releases"
+  },
+  {
+    "full_name": "kubernetes/kubernetes",
+    "expected": "MAINTAINED",
+    "reason": "Very active, huge project"
+  },
+  {
+    "full_name": "prometheus/prometheus",
+    "expected": "MAINTAINED",
+    "reason": "Active CNCF project"
+  },
+  {
+    "full_name": "grafana/grafana",
+    "expected": "MAINTAINED",
+    "reason": "Active, frequent releases"
+  },
+  {
+    "full_name": "hashicorp/terraform",
+    "expected": "MAINTAINED",
+    "reason": "Active, regular releases"
+  },
+  {
+    "full_name": "docker/compose",
+    "expected": "MAINTAINED",
+    "reason": "Active development"
+  },
+  {
+    "full_name": "vim/vim",
+    "expected": "MAINTAINED",
+    "reason": "Decades of active maintenance"
+  },
+  {
+    "full_name": "neovim/neovim",
+    "expected": "MAINTAINED",
+    "reason": "Very active, nightly builds"
+  },
+  {
+    "full_name": "tmux/tmux",
+    "expected": "MAINTAINED",
+    "reason": "Slow but steady maintenance"
+  },
+  {
+    "full_name": "ohmyzsh/ohmyzsh",
+    "expected": "MAINTAINED",
+    "reason": "Active community, regular updates"
+  },
+  {
+    "full_name": "starship/starship",
+    "expected": "MAINTAINED",
+    "reason": "Active, frequent releases"
+  },
+  {
+    "full_name": "sharkdp/fd",
+    "expected": "COMPLETE",
+    "reason": "Feature-complete, rare updates but works perfectly, scope-bound tool"
+  },
+  {
+    "full_name": "sharkdp/bat",
+    "expected": "COMPLETE",
+    "reason": "Feature-complete cat replacement, occasional maintenance only"
+  },
+  {
+    "full_name": "sharkdp/hexyl",
+    "expected": "COMPLETE",
+    "reason": "Scope-bound hex viewer, complete"
+  },
+  {
+    "full_name": "BurntSushi/ripgrep",
+    "expected": "COMPLETE",
+    "reason": "Feature-complete grep alternative, mature"
+  },
+  {
+    "full_name": "junegunn/fzf",
+    "expected": "COMPLETE",
+    "reason": "Mature fuzzy finder, occasional updates only"
+  },
+  {
+    "full_name": "cli/cli",
+    "expected": "MAINTAINED",
+    "reason": "GitHub CLI, active"
+  },
+  {
+    "full_name": "github/hub",
+    "expected": "ABANDONED",
+    "reason": "Deprecated in favor of cli/cli, no new features"
+  },
+  {
+    "full_name": "atom/atom",
+    "expected": "DEAD",
+    "reason": "Archived, sunset Dec 2022"
+  },
+  {
+    "full_name": "adobe/brackets",
+    "expected": "DEAD",
+    "reason": "Archived, discontinued"
+  },
+  {
+    "full_name": "meteor/meteor",
+    "expected": "ABANDONED",
+    "reason": "Low activity, ownership unclear"
+  },
+  {
+    "full_name": "parse-community/parse-server",
+    "expected": "ABANDONED",
+    "reason": "Parse shutdown, community fork barely alive"
+  },
+  {
+    "full_name": "strongloop/loopback",
+    "expected": "DEAD",
+    "reason": "IBM archived, end of life"
+  },
+  {
+    "full_name": "meanjs/mean",
+    "expected": "ABANDONED",
+    "reason": "Years since update, broken deps"
+  },
+  {
+    "full_name": "sahat/hackathon-starter",
+    "expected": "ABANDONED",
+    "reason": "Template repo, years old deps, many open bugs"
+  },
+  {
+    "full_name": "typicode/json-server",
+    "expected": "COMPLETE",
+    "reason": "Scope-complete mock API server, v1.0+, only maintenance"
+  },
+  {
+    "full_name": "axios/axios",
+    "expected": "MAINTAINED",
+    "reason": "Active, still widely used"
+  },
+  {
+    "full_name": "moment/moment",
+    "expected": "DEAD",
+    "reason": "Legacy, maintainers say use alternatives, no new features"
+  },
+  {
+    "full_name": "date-fns/date-fns",
+    "expected": "MAINTAINED",
+    "reason": "Active modern alternative to moment"
+  },
+  {
+    "full_name": "lodash/lodash",
+    "expected": "COMPLETE",
+    "reason": "Feature-complete utility library, rare updates"
+  },
+  {
+    "full_name": "jquery/jquery",
+    "expected": "MAINTAINED",
+    "reason": "Still maintained for legacy, but feature-complete"
+  },
+  {
+    "full_name": "chartjs/Chart.js",
+    "expected": "MAINTAINED",
+    "reason": "Active, v4 recent"
+  },
+  {
+    "full_name": "d3/d3",
+    "expected": "MAINTAINED",
+    "reason": "Active, modular v7"
+  },
+  {
+    "full_name": "threejs/three.js",
+    "expected": "MAINTAINED",
+    "reason": "Active, frequent releases"
+  },
+  {
+    "full_name": "facebook/jest",
+    "expected": "MAINTAINED",
+    "reason": "Active, but slower pace"
+  },
+  {
+    "full_name": "vitest-dev/vitest",
+    "expected": "MAINTAINED",
+    "reason": "Very active, modern alternative"
+  },
+  {
+    "full_name": "cypress-io/cypress",
+    "expected": "MAINTAINED",
+    "reason": "Active, commercial backing"
+  },
+  {
+    "full_name": "playwright/playwright",
+    "expected": "MAINTAINED",
+    "reason": "Very active, Microsoft-backed"
+  },
+  {
+    "full_name": "prisma/prisma",
+    "expected": "MAINTAINED",
+    "reason": "Active, commercial, frequent releases"
+  },
+  {
+    "full_name": "tannerlair/react-query",
+    "expected": "MAINTAINED",
+    "reason": "Active, now @tanstack/query"
+  },
+  {
+    "full_name": "reduxjs/redux-toolkit",
+    "expected": "MAINTAINED",
+    "reason": "Active, official Redux"
+  },
+  {
+    "full_name": "remix-run/react-router",
+    "expected": "MAINTAINED",
+    "reason": "Active, Shopify-backed"
+  },
+  {
+    "full_name": "vercel/next.js",
+    "expected": "MAINTAINED",
+    "reason": "Very active, commercial"
+  }
+]
