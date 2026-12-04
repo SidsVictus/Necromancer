@@ -6,6 +6,15 @@ def n(x) -> str:
     return f"{x:,}"
 
 
+def plain(text) -> str:
+    """A description without emoji or :shortcodes:, which Word renders as boxes."""
+    import re
+
+    text = re.sub(r":[a-z0-9_+-]+:", "", text or "")
+    text = "".join(ch for ch in text if ord(ch) < 0x2190 or 0x3000 <= ord(ch) < 0xD7FF)
+    return " ".join(text.split())
+
+
 def write(doc, f, imgs):
     st = f["status"]
     eligible = f["eligible"]
@@ -35,7 +44,7 @@ def write(doc, f, imgs):
         "**Contributions work end to end** on a test server: sign in, find, mark, raise, a second person checks, "
         "the label is confirmed and the medal is earned. The page is still parked and switched off by default.",
         "**The pipeline is one set of commands**: fetch, refresh, classify, embed, domains, search, daily, status.",
-        "**531 unit tests pass**, up from 100. None of them touch the network, a key or the embedding model.",
+        "**521 unit tests pass**, up from 100. None of them touch the network, a key or the embedding model.",
     ])
     doc.h3("What I could not run, and why")
     doc.bullets([
@@ -49,7 +58,7 @@ def write(doc, f, imgs):
     ])
     doc.h3("What I need from you")
     doc.steps([
-        "Put a fresh GitHub token in `.env` (`GITHUB_TOKENS=`), then run the four commands in section 12.",
+        "Put a fresh GitHub token in `.env` (`GITHUB_TOKENS=`), then run the commands in section 12.",
         "Label the benchmark set (section 9). You can start on the 80 that exist today.",
         "Choose the Archivist's models (section 7.4 shows how to try one without code changes).",
         "Look at the domain names (section 7.6). They are machine-made; rename any you dislike with one command.",
@@ -96,7 +105,7 @@ def write(doc, f, imgs):
             ["See what changed", "`git diff checkpoint-2026-12-05 overnight-build --stat`"],
             ["Go back to before tonight", "`git checkout main`"],
             ["Keep it all", "`git checkout main` then `git merge overnight-build`"],
-            ["Drop one piece", "`git revert <commit>` on the branch; section 14 lists the commits"],
+            ["Drop one piece", "`git revert <commit>` on the branch; section 15 lists the commits"],
             ["Put the database back", "Copy `backups/data-2026-12-05/necromancer.db` and the `chroma` folder over `data/`"],
             ["Put the keys back in opencode.json", "Copy `backups/opencode.json.with-keys` over `opencode.json`"],
         ],
@@ -152,6 +161,9 @@ def write(doc, f, imgs):
         "start it by hand, and I did not start it or switch Pages on. The page works under `/Necromancer/`.",
         "**Other browsers.** Checked in Edge, Chromium, Firefox and WebKit (Safari's engine) at phone and desktop "
         "width: no console errors, no sideways scrolling.",
+        "**Size.** `repos.js` is about 510 KB and `pool.js` about 1.5 MB before compression (hosts compress "
+        "them to roughly a quarter). The first is larger than I would like because it carries a shelf of six "
+        "projects for every domain; trimming it is easy if the page feels slow on a phone.",
         "**Cards.** An excerpt no longer repeats the line above it when a README opens by restating its "
         "description.",
     ])
@@ -298,12 +310,14 @@ def write(doc, f, imgs):
         "Before tonight there were three, named \"With\", \"Free\" and \"Nest\"."
     )
     rows = []
-    for name, count, elig, kw in f["domains"]:
+    top = sorted(f["domains"], key=lambda d: (-d[2], -d[1]))[:30]
+    for name, count, elig, kw in top:
         try:
             words = ", ".join(json.loads(kw)[:5])
         except Exception:
             words = ""
         rows.append([name, n(count), n(elig), words])
+    doc.p(f"The thirty with the most eligible projects (all {len(f['domains'])} are in `data/domains_report.txt`):")
     doc.table(["Domain", "Projects", "Eligible", "Most distinctive words"], rows, [5.0, 1.9, 1.9, 7.8])
     doc.p("To rename one, or to see what is inside:")
     doc.code(
@@ -311,10 +325,13 @@ def write(doc, f, imgs):
         "python -m necromancer.cli domains rename <slug> \"A better name\"\n"
         "python -m necromancer.cli domains report      # full report: data/domains_report.txt"
     )
-    doc.note("Honest limits: the names are machine-made and a few are still plain rather than good. Projects "
-             "that fit nowhere stay without a domain (the site files them under \"Everything else\") rather "
-             "than being forced into one. When you have chosen a model, naming the domains with it is a small "
-             "addition.")
+    doc.note("Honest limits. The names are machine-made: most read well, a few do not (\"Props\", \"Async\", "
+             "\"Esm\", \"City\", \"Company and Search\"). The AI-agent projects split into several related "
+             "domains (\"AI Agents\", \"AI Agents: Codex\", \"AI Agents: LLM\", \"Agent Skills\") because "
+             "there are so many of them. About a third of projects fit nowhere and stay without a domain (the "
+             "site files them under \"Everything else\") rather than being forced into one; the cut-off was "
+             "measured, by checking where placed projects stop sharing their domain's words. When you have "
+             "chosen a model, naming the domains with it is a small addition.")
 
     doc.h2("7.7 Search")
     doc.p(
@@ -351,7 +368,7 @@ def write(doc, f, imgs):
         doc.p("The first day's picks, as an example:")
         doc.table(
             ["Project", "Language", "Stars", "What it says it is"],
-            [[r[0], r[1] or "", n(r[2]), (r[3] or "")[:90]] for r in f["today_picks"]],
+            [[r[0], r[1] or "", n(r[2]), plain(r[3])[:90]] for r in f["today_picks"]],
             [5.2, 2.2, 1.5, 7.7],
         )
     doc.note("Picks use the UTC date. In India that means the day changes at 5:30 in the morning.")
