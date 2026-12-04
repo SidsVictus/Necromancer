@@ -1,0 +1,761 @@
+/* ==========================================================================
+   The Rite (#rite) and The Ledger (#ledger)
+   ========================================================================== */
+
+/* ---------- Header ---------- */
+
+.rite__head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.rite__lede {
+  max-width: 36em;
+  text-wrap: balance;
+}
+
+/* ==========================================================================
+   The path: five steps on one stem
+   ========================================================================== */
+
+.rite__path {
+  position: relative;
+  margin-top: clamp(8px, 2vw, 24px);
+}
+
+/* The stem is drawn by js/rite.js into this svg, sized to the path. */
+.rite__stem {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.rite__track {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.rite__vine {
+  fill: none;
+  stroke: var(--vine-stem);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rite__leaf {
+  opacity: 0;
+  transform: scale(.15) rotate(-20deg);
+  transform-box: fill-box;
+  transform-origin: 0% 50%;
+  transition: opacity 260ms ease, transform 700ms var(--ease-out);
+}
+.rite__leaf.is-open { opacity: 1; transform: none; }
+.rite__leaf-blade { fill: var(--vine-leaf); }
+.rite__leaf--lit .rite__leaf-blade { fill: var(--vine-leaf-lit); }
+.rite__leaf-rib { fill: none; stroke: var(--vine-rib); stroke-width: .9; stroke-linecap: round; }
+
+.rite__steps {
+  position: relative;
+  display: grid;
+  gap: clamp(88px, 10vw, 150px);
+  padding-top: clamp(64px, 8vw, 112px);
+}
+
+.rite__step {
+  --node: 128px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--node) minmax(0, 1fr);
+  column-gap: clamp(32px, 4.5vw, 72px);
+  align-items: center;
+}
+
+/* The node: a carved double ring that masks the stem behind it. */
+.rite__node {
+  position: relative;
+  z-index: 1;
+  grid-column: 2;
+  grid-row: 1;
+  display: grid;
+  place-items: center;
+  width: var(--node);
+  height: var(--node);
+  background: var(--ink-1);
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  box-shadow: 0 0 0 7px var(--ink-1);
+  transition: border-color var(--t-3) ease, box-shadow var(--t-3) var(--ease-out);
+}
+.rite__node::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  transition: border-color var(--t-3) ease;
+}
+.rite__step.is-lit .rite__node {
+  border-color: rgba(116, 173, 128, .5);
+  box-shadow: 0 0 0 7px var(--ink-1), 0 0 48px -6px rgba(155, 219, 166, .2);
+}
+.rite__step.is-lit .rite__node::before { border-color: rgba(116, 173, 128, .16); }
+
+.rite__glyph {
+  width: 76px;
+  height: 76px;
+  overflow: visible;
+}
+
+/* ---------- Glyphs: one set, 64 grid, 1.5 stroke, bone with one leaf detail ---------- */
+
+.gl {
+  fill: none;
+  stroke: var(--bone);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1 1.1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 1100ms cubic-bezier(.42, .08, .3, 1) calc(var(--k, 0) * 120ms);
+}
+.gl--dim { stroke-opacity: .5; }
+.gl--faint { stroke-opacity: .4; }
+.gl--grit { stroke-opacity: .7; }
+.gl-float { fill: var(--ink-1); stroke: var(--bone); stroke-width: 1.5; }
+.gl-dot { fill: var(--bone); }
+.gl-bone { fill: var(--bone); }
+.gl-leaf__blade { fill: var(--leaf); }
+.gl-leaf__rib { fill: none; stroke: var(--ink-1); stroke-width: .9; stroke-linecap: round; stroke-opacity: .55; }
+.gl-leaf__ring { fill: none; stroke: var(--leaf); stroke-width: 1.2; stroke-dasharray: 2.2 2.6; stroke-opacity: .75; }
+.gl-leaf__dot { fill: var(--leaf-bright); }
+
+.gl-float,
+.gl-dot,
+.gl-bone,
+.gl-leaf {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transition: opacity 500ms ease 520ms, transform 900ms var(--ease-out) 520ms;
+}
+
+/* Undrawn until the stem reaches the node (only once rite.js owns the path). */
+.rite__path.is-ready .rite__step:not(.is-lit) .gl {
+  stroke-dashoffset: 1.05;
+  opacity: 0;   /* hides the zero-length cap some engines paint at the start */
+  transition: stroke-dashoffset 400ms ease, opacity 0s linear 400ms;
+}
+.rite__path.is-ready .rite__step:not(.is-lit) .gl-float,
+.rite__path.is-ready .rite__step:not(.is-lit) .gl-dot,
+.rite__path.is-ready .rite__step:not(.is-lit) .gl-bone,
+.rite__path.is-ready .rite__step:not(.is-lit) .gl-leaf {
+  opacity: 0;
+  transform: scale(.4);
+  transition-duration: 300ms;
+  transition-delay: 0s;
+}
+
+/* ---------- Step text ---------- */
+
+.rite__body {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: end;
+  max-width: 25em;
+  text-align: right;
+}
+.rite__step:nth-child(even) .rite__body {
+  grid-column: 3;
+  justify-self: start;
+  text-align: left;
+}
+
+.rite__title {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: var(--step-3);
+  line-height: 1;
+  letter-spacing: var(--track-display);
+  color: var(--bone);
+}
+.rite__num {
+  margin-right: .18em;
+  font-family: var(--font-caps);
+  font-size: .5em;
+  font-weight: 500;
+  letter-spacing: .12em;
+  color: var(--leaf);
+}
+.rite__text {
+  margin-top: var(--space-3);
+  font-size: var(--step-1);
+  line-height: 1.5;
+  color: var(--bone-dim);
+  text-wrap: pretty;
+}
+/* Mono detail; its hairline points at the stem. */
+.rite__detail {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: .9em;
+  margin-top: var(--space-4);
+  font-family: var(--font-mono);
+  font-size: .74rem;
+  letter-spacing: .02em;
+  color: var(--bone-faint);
+}
+.rite__detail::before {
+  content: "";
+  flex: none;
+  width: 24px;
+  height: 1px;
+  background: var(--leaf);
+  opacity: .7;
+}
+.rite__step:nth-child(even) .rite__detail { flex-direction: row; }
+
+/* ---------- The Archivist's five states (beside Judge, on the open side) ---------- */
+
+.rite__verdicts {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: start;
+  width: min(100%, 25em);
+  padding: var(--space-5) var(--space-5) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: linear-gradient(to bottom, rgba(17, 24, 19, .9), rgba(17, 24, 19, .35));
+}
+.verdicts__label {
+  font-family: var(--font-caps);
+  font-size: .6rem;
+  letter-spacing: .3em;
+  text-transform: uppercase;
+  color: var(--bone-faint);
+}
+.verdicts { margin: var(--space-4) 0 0; }
+.verdicts__group + .verdicts__group { margin-top: var(--space-4); }
+.verdicts__head {
+  display: flex;
+  align-items: center;
+  gap: .8em;
+  margin-bottom: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: .66rem;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--leaf);
+}
+.verdicts__head::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--line);
+}
+.verdicts__group--gone .verdicts__head { color: var(--ember); }
+.verdicts__row {
+  display: grid;
+  grid-template-columns: 8.4rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 7px 0;
+}
+.verdicts__def {
+  font-size: .9rem;
+  line-height: 1.4;
+  color: var(--bone-dim);
+}
+
+/* The stamp: a small inked rectangle, double rule, set slightly askew by hand. */
+.stamp {
+  --c: var(--leaf);
+  --tilt: 0deg;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 28px;
+  padding-left: .22em;
+  font-family: var(--font-caps);
+  font-weight: 500;
+  font-size: .6rem;
+  line-height: 1;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--c);
+  border: 1px solid currentColor;
+  border-radius: 1px;
+  transform: rotate(var(--tilt));
+}
+.stamp::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border: 1px solid currentColor;
+  opacity: .3;
+}
+.stamp[data-verdict="maintained"] { --tilt: -1.2deg; }
+.stamp[data-verdict="complete"]   { --c: var(--bone); --tilt: .7deg; }
+.stamp[data-verdict="abandoned"]  { --c: rgba(216, 166, 94, .82); --tilt: -.6deg; }
+.stamp[data-verdict="dead"]       { --c: rgba(216, 166, 94, .62); --tilt: 1deg; }
+.stamp[data-verdict="generated"]  { --c: var(--bone-faint); --tilt: -.9deg; border-style: dashed; }
+.stamp[data-verdict="generated"]::before { display: none; }
+/* Ineligible stamps are struck through. */
+.stamp[data-verdict="abandoned"]::after,
+.stamp[data-verdict="dead"]::after,
+.stamp[data-verdict="generated"]::after {
+  content: "";
+  position: absolute;
+  left: -5px;
+  right: -5px;
+  top: 50%;
+  height: 1px;
+  background: currentColor;
+  transform: rotate(-5deg);
+}
+
+/* ==========================================================================
+   The Vows: an inscription on a headstone
+   ========================================================================== */
+
+.vows {
+  position: relative;
+  max-width: 1120px;
+  margin: clamp(104px, 12vw, 168px) auto 0;
+}
+.vows__stone {
+  --arch: clamp(170px, 24vw, 330px);
+  position: relative;
+  padding: calc(var(--arch) * .4) clamp(20px, 6vw, 92px) clamp(64px, 8vw, 120px);
+  text-align: center;
+  border-radius: 50% 50% 0 0 / var(--arch) var(--arch) 0 0;
+  background: linear-gradient(to bottom, rgba(17, 24, 19, .92), rgba(17, 24, 19, .5) 60%, rgba(17, 24, 19, 0));
+}
+/* Outer edge and the carved inner line, both sinking into the ground. */
+.vows__stone::before,
+.vows__stone::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  border: 1px solid var(--line-strong);
+  border-bottom: 0;
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent 100%);
+}
+.vows__stone::after {
+  inset: 0;
+  border-radius: inherit;
+}
+.vows__stone::before {
+  inset: 10px 10px 0;
+  border-color: var(--line);
+  border-radius: 50% 50% 0 0 / calc(var(--arch) - 10px) calc(var(--arch) - 10px) 0 0;
+}
+
+.vows__vine {
+  position: absolute;
+  z-index: 2;
+  left: -26px;
+  bottom: 0;
+  height: min(78%, 560px);
+  pointer-events: none;
+}
+.vows__vine .vine { height: 100%; width: auto; }
+
+.vows__intro {
+  margin-top: var(--space-4);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: var(--step-1);
+  color: var(--bone-dim);
+}
+
+.vows__list {
+  display: grid;
+  gap: clamp(28px, 3.2vw, 44px);
+  margin-top: clamp(44px, 5.5vw, 72px);
+}
+.vow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(12px, 1.4vw, 18px);
+}
+.reveal-ready .vow.reveal { transition-delay: calc(var(--i, 0) * 160ms); }
+.vow__num {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.1em;
+  padding-left: .34em;
+  font-family: var(--font-caps);
+  font-weight: 500;
+  font-size: .72rem;
+  line-height: 1;
+  letter-spacing: .34em;
+  color: var(--leaf);
+}
+.vow__num::before,
+.vow__num::after {
+  content: "";
+  width: clamp(28px, 4vw, 56px);
+  height: 1px;
+  background: var(--line-strong);
+}
+/* The rule, then (smaller, italic, same colour) what it means in practice. */
+.vow__text {
+  max-width: 22em;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(1.5rem, 1.12rem + 1.3vw, 2.2rem);
+  line-height: 1.12;
+  letter-spacing: -.014em;
+  color: var(--bone);
+  text-wrap: balance;
+}
+.vow__text em {
+  display: block;
+  max-width: 31em;
+  margin: .5em auto 0;
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(1.1rem, 1.02rem + .34vw, 1.32rem);
+  line-height: 1.38;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+
+/* ==========================================================================
+   The terminal
+   ========================================================================== */
+
+.shell {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: var(--grid-gap) clamp(32px, 5vw, 80px);
+  align-items: center;
+  margin-top: clamp(104px, 12vw, 176px);
+}
+.shell__line {
+  margin-top: var(--space-5);
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: var(--step-3);
+  line-height: 1.04;
+  letter-spacing: var(--track-display);
+  color: var(--bone);
+  text-wrap: balance;
+}
+.shell__line em { font-style: italic; }
+.shell__note {
+  max-width: 22em;
+  margin-top: var(--space-4);
+  color: var(--bone-dim);
+}
+
+.term {
+  min-width: 0;
+  margin: 0;
+  background: var(--ink-0);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-1);
+  box-shadow: 0 40px 90px -50px rgba(0, 0, 0, .9);
+}
+.term__bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: .68rem;
+  letter-spacing: .04em;
+  color: var(--bone-faint);
+}
+.term__screen {
+  margin: 0;
+  padding: var(--space-5) clamp(16px, 2.4vw, 30px) var(--space-6);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: clamp(.72rem, .66rem + .2vw, .82rem);
+  line-height: 1.72;
+  color: var(--bone-dim);
+  font-variant-ligatures: none;
+  font-variant-numeric: tabular-nums;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.term__screen:focus-visible { outline-offset: -4px; }
+
+.t-ps   { color: var(--bone-faint); }
+.t-dim  { color: var(--bone-faint); }
+.t-mid  { color: var(--bone-dim); }
+.t-name { color: var(--bone); }
+.t-ok   { color: var(--leaf); }
+.term__cmd { color: var(--bone); }
+
+.term__cmd {
+  display: inline-block;
+  vertical-align: top;
+  white-space: pre;
+  overflow: hidden;
+}
+
+/* The block cursor: solid while typing, blinking at rest. */
+.term__cursor {
+  display: none;
+  width: 1ch;
+  height: 1.3em;
+  margin-left: 1px;
+  vertical-align: -.28em;
+  background: var(--bone);
+  opacity: .82;
+}
+.term__line--cmd.is-typing .term__cursor { display: inline-block; }
+.term__cursor--rest {
+  display: inline-block;
+  animation: term-blink 1.1s steps(1, end) infinite;
+}
+@keyframes term-blink { 50% { opacity: 0; } }
+
+/* Typed in on reveal: lines wait, commands type character by character. */
+.term.is-armed .term__line:not(.is-on) { opacity: 0; }
+.term.is-armed .term__line--cmd.is-on .term__cmd {
+  animation: term-type calc(var(--n) * var(--type, 34ms)) steps(var(--n), end) both;
+}
+@keyframes term-type {
+  from { width: 0; }
+  to   { width: calc(var(--n) * 1ch); }
+}
+
+/* ==========================================================================
+   The Ledger
+   ========================================================================== */
+
+.ledger__figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-6) var(--grid-gap);
+  margin: 0;
+}
+.figure {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--line-strong);
+}
+.figure__num {
+  order: -1;
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: var(--step-5);
+  line-height: .92;
+  letter-spacing: -.02em;
+  color: var(--bone);
+  font-feature-settings: "lnum", "tnum";
+  font-variant-numeric: lining-nums tabular-nums;
+  white-space: nowrap;
+}
+.figure__label {
+  margin-top: var(--space-4);
+  font-family: var(--font-caps);
+  font-weight: 500;
+  font-size: .66rem;
+  line-height: 1.6;
+  letter-spacing: .3em;
+  text-transform: uppercase;
+  color: var(--bone-dim);
+}
+.figure__note {
+  margin: var(--space-2) 0 0;
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  line-height: 1.5;
+  color: var(--bone-faint);
+}
+
+/* ---------- Stacked bars ---------- */
+
+.ledger__bars {
+  display: grid;
+  gap: clamp(44px, 5vw, 64px);
+  margin-top: clamp(80px, 10vw, 136px);
+}
+.lbar {
+  display: grid;
+  grid-template-columns: minmax(150px, 2fr) minmax(0, 10fr);
+  gap: var(--space-4) var(--grid-gap);
+  align-items: start;
+}
+.lbar__title {
+  margin-top: -3px;
+  font-family: var(--font-caps);
+  font-weight: 500;
+  font-size: .64rem;
+  line-height: 1.5;
+  letter-spacing: .3em;
+  text-transform: uppercase;
+  color: var(--bone-dim);
+}
+.lbar__body { min-width: 0; }
+.lbar__track {
+  display: flex;
+  gap: 1px;
+  height: 10px;
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 1400ms var(--ease-out) calc(var(--i, 0) * 180ms + 200ms);
+}
+.lbar.is-in .lbar__track { clip-path: inset(0 0 0 0); }
+.lbar__seg {
+  flex: var(--grow, 1) 1 0px;
+  min-width: 3px;
+  background: var(--fill);
+  transition: opacity var(--t-1) ease;
+}
+
+.lbar__legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: var(--space-4) clamp(16px, 2vw, 28px);
+  margin-top: var(--space-5);
+  font-family: var(--font-mono);
+  font-size: .74rem;
+  line-height: 1.4;
+}
+/* Each key: swatch and name on one line, count and share beneath. */
+.lbar__key {
+  display: grid;
+  grid-template-columns: 10px auto minmax(0, 1fr);
+  grid-template-areas: "sw name name" ". count pct";
+  align-items: center;
+  gap: 6px 10px;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  transition: opacity var(--t-1) ease;
+}
+.lbar__swatch { grid-area: sw; width: 10px; height: 10px; background: var(--fill); }
+.lbar__name {
+  grid-area: name;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--bone-dim);
+}
+.lbar__count {
+  grid-area: count;
+  font-size: .9rem;
+  color: var(--bone);
+  font-variant-numeric: tabular-nums;
+}
+.lbar__pct {
+  grid-area: pct;
+  color: var(--bone-faint);
+  font-variant-numeric: tabular-nums;
+}
+.lbar__mark {
+  margin-left: .3em;
+  color: var(--ember);
+}
+.lbar[data-hot] .lbar__seg:not(.is-hot),
+.lbar[data-hot] .lbar__key:not(.is-hot) { opacity: .32; }
+
+.ledger__foot {
+  display: grid;
+  grid-template-columns: minmax(150px, 2fr) minmax(0, 10fr);
+  column-gap: var(--grid-gap);
+  margin-top: calc(var(--space-4) * -1);
+  font-family: var(--font-mono);
+  font-size: .7rem;
+  line-height: 1.6;
+  color: var(--bone-faint);
+}
+.ledger__foot-text { grid-column: 2; }
+.ledger__foot-mark { color: var(--ember); }
+
+.ledger__caption {
+  margin-top: clamp(48px, 5vw, 72px);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  color: var(--bone-faint);
+}
+
+/* ==========================================================================
+   Responsive
+   ========================================================================== */
+
+@media (max-width: 1080px) {
+  .ledger__figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shell { grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .shell__aside { max-width: 34em; }
+}
+
+@media (max-width: 860px) {
+  /* The stem moves to the left edge; steps stack beside it. */
+  .rite__step {
+    --node: 68px;
+    grid-template-columns: var(--node) minmax(0, 1fr);
+    column-gap: clamp(18px, 4vw, 32px);
+    row-gap: var(--space-5);
+    align-items: start;
+  }
+  .rite__node { grid-column: 1; }
+  .rite__node::before { inset: 4px; }
+  .rite__glyph { width: 40px; height: 40px; }
+  .rite__body,
+  .rite__step:nth-child(even) .rite__body {
+    grid-column: 2;
+    justify-self: start;
+    max-width: 34em;
+    padding-top: 6px;
+    text-align: left;
+  }
+  .rite__detail,
+  .rite__step:nth-child(even) .rite__detail { flex-direction: row; }
+  .rite__verdicts { grid-column: 2; grid-row: 2; }
+  .rite__steps { gap: clamp(56px, 12vw, 88px); padding-top: var(--space-6); }
+
+  .lbar { grid-template-columns: minmax(0, 1fr); }
+  .ledger__foot { grid-template-columns: minmax(0, 1fr); }
+  .ledger__foot-text { grid-column: 1; }
+}
+
+@media (max-width: 720px) {
+  .vows__vine { display: none; }
+  .vows__stone { padding-inline: 18px; }
+  .rite__verdicts { padding: var(--space-4) var(--space-4) var(--space-3); }
+  .verdicts__row { grid-template-columns: 6.6rem minmax(0, 1fr); gap: var(--space-3); }
+  .stamp { letter-spacing: .16em; padding-left: .16em; font-size: .56rem; }
+  .verdicts__def { font-size: .86rem; }
+  .lbar__legend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lbar__name { white-space: normal; overflow: visible; }
+}
+
+@media (max-width: 420px) {
+  .rite__step { --node: 56px; }
+  .rite__glyph { width: 34px; height: 34px; }
+  .figure__num { font-size: clamp(2.5rem, 12vw, 3rem); }
+  .figure__label { letter-spacing: .24em; }
+}
+
+/* ==========================================================================
+   Reduced motion: everything drawn, nothing typing.
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .rite__leaf { opacity: 1; transform: none; }
+  .rite__path.is-ready .rite__step:not(.is-lit) .gl { stroke-dashoffset: 0; opacity: 1; }
+  .rite__path.is-ready .rite__step:not(.is-lit) .gl-float,
+  .rite__path.is-ready .rite__step:not(.is-lit) .gl-dot,
+  .rite__path.is-ready .rite__step:not(.is-lit) .gl-bone,
+  .rite__path.is-ready .rite__step:not(.is-lit) .gl-leaf { opacity: 1; transform: none; }
+  .term.is-armed .term__line:not(.is-on) { opacity: 1; }
+  .term.is-armed .term__line--cmd.is-on .term__cmd { animation: none; }
+  .term__cursor--rest { animation: none; }
+  .lbar__track { clip-path: none; }
+}

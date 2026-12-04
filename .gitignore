@@ -15,6 +15,8 @@ venv/
 # Data (runtime — too large for git)
 data/
 *.db
+# ...except the site's small sample data, which has to ship with the site
+!FRONTEND/data/
 
 # IDE
 .vscode/

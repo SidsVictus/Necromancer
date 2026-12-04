@@ -1,0 +1,385 @@
+/* ==========================================================================
+   The Raising (#feed)
+   An editorial front page: masthead, domain chips, then a churchyard plot
+   of six stones. The lead is a tall monument in 5 of 12 columns; the other
+   five stand to its right in two rows (2 wide stones, then 3 narrow ones)
+   whose tops step unevenly while their feet share a ground line.
+   ========================================================================== */
+
+/* ---------- Masthead ---------- */
+
+.feed__head { margin-bottom: clamp(var(--space-5), 3vw, var(--space-6)); }
+.feed__title { margin-top: var(--space-5); }
+
+/* A printed double rule above, a hairline below: the dateline of a small periodical. */
+.feed__masthead {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-6);
+  margin-top: clamp(var(--space-6), 4.4vw, 56px);
+  padding: 17px 0 13px;
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: .74rem;
+  line-height: 1.5;
+}
+.feed__masthead::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 3px;
+  height: 1px;
+  background: var(--line);
+}
+.feed__date {
+  color: var(--bone);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+.feed__motto { color: var(--bone-dim); letter-spacing: .02em; }
+
+/* ---------- Domain filter ---------- */
+
+.feed__filter { margin-bottom: clamp(28px, 2.8vw, 40px); }
+
+.feed__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* The domain's blurb: a quiet line, its height reserved so nothing moves when it appears. */
+.feed__blurb {
+  min-height: 1.5em;
+  margin-top: var(--space-3);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 500;
+  font-size: var(--step-1);
+  line-height: 1.5;
+  color: var(--bone-dim);
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity var(--t-2) ease, transform var(--t-2) var(--ease-out);
+}
+.feed__blurb.is-shown { opacity: 1; transform: none; }
+
+/* ---------- The plot ---------- */
+
+.feed__plot {
+  /* exactly five columns of the page's 12-column grid; the rest is split into 6 */
+  --lead-w: calc((100% - 11 * var(--grid-gap)) / 12 * 5 + 4 * var(--grid-gap));
+  --ground: var(--line-strong);
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--lead-w) repeat(6, minmax(0, 1fr));
+  align-content: start;
+  column-gap: var(--grid-gap);
+  row-gap: clamp(48px, 4.4vw, 64px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.feed__plot.is-sizing { transition: height 480ms var(--ease-out); }
+
+.feed__item {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-width: 0;
+}
+.feed__item > .headstone { flex: 1 1 auto; }
+
+/* Placement on wide screens: lead left, two wide stones, then three narrow ones.
+   Margins step the tops; the feet stay on the row's ground line. */
+.feed__item--1 { grid-column: 1; grid-row: 1 / span 2; }
+.feed__item--2 { grid-column: 2 / span 3; grid-row: 1; }
+.feed__item--3 { grid-column: 5 / span 3; grid-row: 1; margin-top: 52px; }
+.feed__item--4 { grid-column: 2 / span 2; grid-row: 2; margin-top: 30px; }
+.feed__item--5 { grid-column: 4 / span 2; grid-row: 2; }
+.feed__item--6 { grid-column: 6 / span 2; grid-row: 2; margin-top: 58px; }
+
+/* Ground: a hairline under each stone that joins its neighbours across the gap,
+   and a low moss shadow, so the stones stand on something. */
+.feed__item::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: calc(var(--grid-gap) * -.5);
+  right: calc(var(--grid-gap) * -.5);
+  bottom: 0;
+  height: 1px;
+  background: var(--ground);
+  pointer-events: none;
+}
+.feed__item::before {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  left: -4%;
+  right: -4%;
+  bottom: -26px;
+  height: 52px;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(44, 70, 52, .42), rgba(29, 42, 34, .16) 55%, transparent 76%);
+  pointer-events: none;
+}
+/* the ground fades out at the outer ends of each row */
+.feed__item--1::after { left: -8%; background: linear-gradient(90deg, transparent, var(--ground) 18%); }
+.feed__item--2::after { left: -2px; background: linear-gradient(90deg, transparent, var(--ground) 10%); }
+.feed__item--3::after,
+.feed__item--6::after { right: -6%; background: linear-gradient(90deg, var(--ground) 70%, transparent); }
+
+/* Plot numbers, cut into the empty shoulder beside the arch. */
+.feed__no {
+  position: absolute;
+  z-index: 3;
+  top: 2px;
+  left: 2px;
+  font-family: var(--font-caps);
+  font-size: .62rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: .22em;
+  color: var(--bone-faint);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.feed__item--lead .feed__no { font-size: .7rem; letter-spacing: .26em; color: var(--bone-dim); }
+
+/* ---------- Feed stones (extending .headstone) ---------- */
+
+.feed-stone { --hs-pad: clamp(20px, 2vw, 28px); }
+
+/* The lead: a taller arch, a larger epitaph, more air. */
+.feed-stone--lead {
+  --arch: clamp(170px, 19vw, 260px);
+  /* side padding keeps the lead's text clear of the vine's leaves */
+  --hs-pad: clamp(26px, 4.4vw, 48px);
+  padding-top: calc(var(--arch) * .3);
+}
+/* Spare height (the lead spans both rows) splits evenly above the roundel and above
+   the foot, so the roundel and the inscription sit together in the middle of the monument. */
+.feed-stone--lead .headstone__seal { margin-bottom: var(--space-5); }
+.feed-stone--lead .headstone__domain { margin-bottom: var(--space-4); }
+.feed-stone--lead .headstone__name { font-size: clamp(.92rem, .86rem + .2vw, 1.04rem); }
+.feed-stone--lead .headstone__epitaph {
+  max-width: 13em;
+  margin-top: var(--space-5);
+  font-size: clamp(2.1rem, 1.3rem + 1.6vw, 3.05rem);
+  line-height: 1.03;
+  letter-spacing: -.006em;
+}
+.feed-stone--lead .headstone__desc {
+  max-width: 34ch;
+  margin-top: var(--space-5);
+}
+.feed-stone--lead .headstone__foot { padding-top: var(--space-6); }
+
+/* The carved roundel in the lead's arch, in the flow just above the seal. */
+.feed-stone--lead > .feed-roundel {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-top: auto;
+  margin-bottom: var(--space-5);
+  color: rgba(116, 173, 128, .42);
+  transition: color var(--t-3) ease;
+  pointer-events: none;
+}
+.feed-roundel svg { width: 100%; height: 100%; }
+.feed-stone--lead:hover .feed-roundel,
+.feed-stone--lead:focus-visible .feed-roundel { color: rgba(155, 219, 166, .7); }
+
+/* Topic tags, lead only. */
+.feed-topics {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+  margin-top: var(--space-5);
+}
+.feed-topic {
+  max-width: 100%;
+  padding: 3px 8px 4px;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: .66rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--bone-dim);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: rgba(244, 234, 215, .02);
+}
+.feed-topic--more { color: var(--bone-faint); border-style: dashed; }
+
+/* Narrow stones in the back row: a smaller epitaph, a shorter description. */
+.feed-stone--s { --hs-pad: clamp(16px, 1.6vw, 22px); }
+.feed-stone--s .headstone__seal { margin-bottom: var(--space-4); }
+/* owner on its own line, so a long name breaks at the slash, not mid-word */
+.feed-stone--s .headstone__owner { display: block; }
+.feed-stone--s .headstone__epitaph { font-size: var(--step-1); line-height: 1.18; }
+.feed-stone--s .headstone__desc { font-size: .84rem; -webkit-line-clamp: 2; line-clamp: 2; }
+
+/* The big vine that climbs the lead's left side when it comes into view. */
+.feed__lead-vine {
+  position: absolute;
+  z-index: 4;
+  left: clamp(-52px, -4.6vw, -26px);
+  bottom: -2px;
+  height: min(74%, 620px);
+  pointer-events: none;
+}
+.feed__lead-vine .vine { height: 100%; width: auto; }
+
+/* ---------- Swapping sets ---------- */
+
+.feed__plot.is-leaving > .feed__item {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 260ms ease, transform 300ms ease;
+  transition-delay: calc(var(--i, 0) * 18ms);
+}
+.feed__item.is-entering {
+  animation: feed-rise 760ms var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 75ms);
+}
+@keyframes feed-rise {
+  from { opacity: 0; transform: translateY(18px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.feed__empty {
+  grid-column: 1 / -1;
+  padding: var(--space-7) 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: var(--step-2);
+  color: var(--bone-dim);
+  text-align: center;
+}
+
+/* ---------- Footnote ---------- */
+
+.feed__note {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: clamp(64px, 7vw, 96px);
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  line-height: 1.5;
+  color: var(--bone-faint);
+}
+.feed__note::before {
+  content: "";
+  flex: none;
+  width: 30px;
+  height: 1px;
+  background: var(--line-strong);
+}
+
+/* ==========================================================================
+   Medium screens: the lead stands alone on top, then 2 + 3 below.
+   ========================================================================== */
+
+@media (max-width: 1099px) {
+  .feed__plot { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .feed__item--1 { grid-column: 2 / span 4; grid-row: auto; }
+  .feed__item--2 { grid-column: 1 / span 3; grid-row: auto; }
+  .feed__item--3 { grid-column: 4 / span 3; grid-row: auto; }
+  .feed__item--4 { grid-column: 1 / span 2; grid-row: auto; }
+  .feed__item--5 { grid-column: 3 / span 2; grid-row: auto; }
+  .feed__item--6 { grid-column: 5 / span 2; grid-row: auto; }
+  .feed__item--1::after { left: -12%; right: -12%; background: linear-gradient(90deg, transparent, var(--ground) 20%, var(--ground) 80%, transparent); }
+  .feed__item--2::after,
+  .feed__item--4::after { left: -6%; background: linear-gradient(90deg, transparent, var(--ground) 18%); }
+  .feed-stone--lead { --arch: clamp(170px, 26vw, 240px); }
+}
+
+/* ==========================================================================
+   Mobile
+   ========================================================================== */
+
+@media (max-width: 960px) {
+  /* The chips scroll sideways, edge to edge, without a visible scrollbar. */
+  .feed__chips-scroll {
+    margin-inline: calc(var(--gutter) * -1);
+    padding: 2px var(--gutter) 6px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-inline: var(--gutter);
+  }
+  .feed__chips-scroll::-webkit-scrollbar { display: none; }
+  .feed__chips-scroll.is-fade-end {
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent);
+  }
+  .feed__chips-scroll.is-fade-start {
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 56px);
+    mask-image: linear-gradient(90deg, transparent, #000 56px);
+  }
+  .feed__chips-scroll.is-fade-start.is-fade-end {
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 56px, #000 calc(100% - 56px), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 56px, #000 calc(100% - 56px), transparent);
+  }
+  .feed__chips { flex-wrap: nowrap; width: max-content; }
+  .feed__chip { min-height: 40px; }
+}
+
+@media (max-width: 720px) {
+  .feed__masthead { flex-direction: column; gap: 4px; }
+
+  .feed__plot {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    row-gap: 52px;
+  }
+  .feed__item--1 { grid-column: 1 / -1; }
+  .feed__item--2,
+  .feed__item--4 { grid-column: 1 / span 2; }
+  .feed__item--3,
+  .feed__item--5 { grid-column: 3 / span 2; }
+  .feed__item--6 { grid-column: 2 / span 2; }
+  .feed__item--3,
+  .feed__item--4,
+  .feed__item--6 { margin-top: 0; }
+  .feed__item--1::after { left: calc(var(--gutter) * -.75); right: calc(var(--gutter) * -.75); }
+  .feed__item--2::after,
+  .feed__item--4::after { left: -4%; }
+  .feed__item--3::after,
+  .feed__item--5::after { right: -4%; background: linear-gradient(90deg, var(--ground) 70%, transparent); }
+  .feed__item--6::after { left: -10%; right: -10%; background: linear-gradient(90deg, transparent, var(--ground) 25%, var(--ground) 75%, transparent); }
+
+  .feed-stone--lead { --arch: clamp(150px, 42vw, 220px); }
+  .feed-stone--lead .headstone__epitaph { font-size: clamp(1.8rem, 1.2rem + 2.6vw, 2.3rem); }
+  .feed-stone--s .headstone__epitaph { font-size: var(--step-1); }
+  .feed__lead-vine { left: -16px; height: min(52%, 360px); }
+}
+
+/* Small phones: one stone per row. */
+@media (max-width: 560px) {
+  .feed__plot { grid-template-columns: minmax(0, 1fr); }
+  .feed__item--1,
+  .feed__item--2,
+  .feed__item--3,
+  .feed__item--4,
+  .feed__item--5,
+  .feed__item--6 { grid-column: 1; margin-top: 0; }
+  /* the ground stays inside the gutter, so it never widens the page */
+  .feed__item::after { left: calc(var(--gutter) * -.75); right: calc(var(--gutter) * -.75); background: linear-gradient(90deg, transparent, var(--ground) 15%, var(--ground) 85%, transparent); }
+  .feed__item::before { left: -2%; right: -2%; }
+  .feed-stone .headstone__desc { -webkit-line-clamp: 3; line-clamp: 3; }
+  .feed-stone--lead .headstone__desc { -webkit-line-clamp: 5; line-clamp: 5; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feed__item.is-entering { animation: none; }
+  .feed__blurb { transform: none; }
+}
