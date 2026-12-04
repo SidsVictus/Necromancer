@@ -20,14 +20,13 @@ Run it through the CLI: ``necromancer benchmark draw``.
 """
 from __future__ import annotations
 
-import asyncio
 import html
 import json
 import math
 import random
 import sqlite3
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from necromancer.utils.readme_stats import (
@@ -420,8 +419,8 @@ class GitHubAccess:
 
     async def search(self, query: str, page: int = 1) -> dict:
         self.searches += 1
-        # A sort keeps pages stable; the push window in the query already fixes the ages.
-        return await self._guard(self.rest.search_repos(query, per_page=100, page=page, sort="updated"))
+        # No sort: ordering by recency is what starved the old corpus of quiet repos.
+        return await self._guard(self.rest.search_repos(query, per_page=100, page=page, sort=None))
 
     async def evidence(self, full_name: str, language: str | None, ref: datetime) -> dict | None:
         owner, _, name = full_name.partition("/")
@@ -522,7 +521,7 @@ def new_draw(base: dict, seed: int = SEED, ref: datetime | None = None) -> dict:
         "rules": {
             "jar": "corpus database, language x star bucket x 1, seeded shuffle over github_id",
             "stale": ("GitHub search per slot: random 30-day pushed window inside the age band, "
-                      "random results page (sort=updated), random repo; fork:false archived:false, "
+                      "random results page (default order, no recency sort), random repo; fork:false archived:false, "
                       "no deprecation words in the description; evidence from one GraphQL query"),
             "age_bands_days": {name: [lo, hi] for name, lo, hi, _ in AGE_BANDS},
             "star_buckets": [f"{lo}-{hi}" for lo, hi in STAR_BUCKETS],
