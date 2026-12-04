@@ -6,12 +6,13 @@
                                   run the search and render it (never scrolls)
      Necro.rank(query, {lang})    the scorer alone -> [{repo, score, cover, pct}]
 
-   Scoring is deterministic and never reads stars. Per query term: the best
-   field hit (keywords > name > topics > epitaph > description > domain >
-   excerpt), with partial credit for synonyms, prefixes and name fragments,
-   weighted by how rare the term is in the corpus. Then a coverage multiplier
-   (how many distinct terms the repo answers) and a small exact-phrase bonus.
-   A language named in the query boosts that language; the chips filter hard.
+   Scoring is deterministic and never reads stars. It is BM25F: each query word
+   is scored across the fields (name and topics count most, then the
+   description, then keywords and the README excerpt), weighted by how rare the
+   word is in everything loaded. A result must answer most of the informative
+   words, or it is not shown; an exact project name always comes first. Saying
+   nothing beats padding the list with lucky one-word matches.
+   A language named in the query leans towards it; the chips filter hard.
    ========================================================================== */
 (function () {
   'use strict';
@@ -24,7 +25,7 @@
   var esc = Necro.esc;
 
   /* ------------------------------------------------------------------------
-     Text: normalise, stopwords, stemming, synonyms
+     Text: tokens, stopwords, stemming, synonyms
      ------------------------------------------------------------------------ */
 
   var STOP = toSet(
@@ -36,111 +37,75 @@
     'some any all each every much lot lots one ones am do does did doing done ' +
     'has have had having not no if else without ' +
     'tool tools library libraries lib libs package packages thing things something anything stuff ' +
-    'way ways kind sort make makes get gets got find finds finding use uses using used like ' +
-    'good best better simple small easy nice help helps let lets please looking look run runs running right correct'
+    'app apps application applications program programs software project projects module modules ' +
+    'many several various way ways kind sort make makes get gets got find finds finding use uses using used like ' +
+    'good best better simple small easy easily nice help helps let lets please looking look right correct ' +
+    'written write built build based implementation implemented support supports allow allows provide provides'
   );
 
-  /* Synonym groups, written as plain words; stemmed when the index is built.
-     Grown from the keywords people actually find in the sample data. */
+  /* Words that mean the same thing, written as plain words; stemmed when the index is built.
+     Only true equivalents: a loose synonym is how "home assistant" ends up finding Alexa skills. */
   var SYNONYMS = [
-    'js javascript ecmascript es6',
+    'js javascript ecmascript',
     'ts typescript',
-    'py python pip pypi',
+    'py python',
     'go golang',
-    'rs rust cargo crate',
-    'node nodejs npm',
-    'cli terminal command commandline console shell tty',
-    'img image picture photo pic',
-    'screenshot screencapture capture grab',
-    'db database sql nosql',
-    'auth authentication login oauth',
-    'password secret credential keychain keyring vault',
+    'rs rust',
+    'node nodejs',
+    'k8s kubernetes',
+    'cli commandline',
+    'img image picture photo',
+    'screenshot screencapture',
+    'db database',
+    'auth authentication authorisation authorization',
     'parse parser parsing',
-    'decode decoder decoding deserialize',
-    'fast quick speed performance efficient blazing rapid performant faster fastest',
-    'math maths mathematics numeric numerical arithmetic calculation',
-    'precision precise bignum bigint multiprecision decimal',
-    'job task scheduler cron',
-    'background worker',
-    'dedupe dedup duplicate deduplication similar similarity lookalike',
-    'split segment segmentation tokenize tokenizer tokenization tokenise tokeniser',
-    'chinese mandarin cjk',
-    'japanese sjis cjk',
-    'machine computer uname hostname',
-    'count number tally',
-    'secure security safe safely',
-    'automate automation automated automatic',
-    'pr pull merge',
-    'repo repository project codebase',
-    'many multiple bulk batch mass several',
-    'watch watcher',
-    'monitor monitoring observability metric',
-    'config configuration setting preference dotfiles',
+    'decode decoder', 'encode encoder',
+    'serialize serialise serialization serialisation stringify marshal',
+    'fast quick speedy performant blazing',
+    'math maths mathematics mathematical',
+    'numeric numerical',
+    'precision multiprecision bignum bigint bigfloat',
+    'scheduler cron scheduling',
+    'dedupe dedup deduplicate deduplication',
+    'similar similarity lookalike',
+    'split segment segmentation tokenize tokenise tokenizer tokeniser tokenization tokenisation',
+    'chinese mandarin',
+    'automate automation automatic automated',
+    'pr pullrequest',
+    'repo repository',
+    'config configuration',
     'folder directory dir',
-    'validate validation validator verify',
-    'format formatting formatter pretty prettify beautify indent',
-    'serialize serialise stringify dump marshal',
-    'encode encoding charset codec',
-    'tree hierarchy nested mptt',
-    'cookie consent gdpr',
-    'persist persistence storage localstorage store',
-    'font typeface webfont',
-    'rss atom feed aggregator',
-    'pager less paging',
-    'editor edit editing vim emacs',
+    'validate validation validator',
+    'format formatter formatting prettify beautify',
+    'rss atom',
+    'reader aggregator',
     'extension addon plugin',
-    'browser chrome firefox chromium',
-    'share sharing transfer',
-    'voice speech alexa assistant',
-    'phonetic phonetics acoustic acoustics audio',
-    'astronomy astrophysics astronomical sky telescope',
-    'weather forecast meteorology metar',
-    'aviation airport aerodrome flight aircraft',
-    'pathfinding routing navigation route astar',
-    'gene genomic genomics dna bioinformatics sequencing biology metagenomics',
-    'quantum qubit qec',
-    'polynomial horner',
-    'provenance lineage prov',
-    'diagram flowchart bpmn',
-    'protobuf proto grpc protoc',
-    'build bazel',
-    'webhook hook',
-    'codemod refactor refactoring migration',
-    'ddos flood attack',
-    'firewall packet ebpf xdp',
-    'websocket socket realtime signaling webrtc',
+    'speech voice',
+    'astronomy astronomical astrophysics',
+    'weather forecast meteorology',
+    'pathfinding routing',
+    'genome genomic genomics bioinformatics',
+    'quantum qubit',
+    'diagram flowchart',
+    'protobuf protocolbuffers',
+    'codemod refactor refactoring',
     'simulation simulator simulate',
-    'infrastructure devops ops sysadmin admin',
-    'jmx java jvm mbean',
-    'bmc ipmi redfish baremetal',
-    'ip ipv4 ipv6 cidr subnet netmask',
-    'network networking',
-    'react jsx',
-    'vue pinia',
-    'ui component widget',
-    'sanity cms headless',
-    'query queries querying',
-    'typed types typing typesafe',
-    'retro homebrew emulator emulation vintage',
-    'csv tsv column tabular',
-    'test testing unittest snapshot',
-    'resolve resolver resolution',
-    'bundler webpack bundle bundling',
-    'ast estree',
+    'subnet cidr netmask',
     'upscale upscaling superresolution',
-    'denoise denoising noise',
-    'nlp linguistic linguistics',
-    'llm gpt transformer qwen',
-    'hash hashing fingerprint perceptual',
-    'compare comparison diff',
-    'upload uploader',
-    'download downloader'
+    'denoise denoising',
+    'nlp naturallanguage',
+    'diff compare comparison',
+    'upload uploader', 'download downloader',
+    'emulator emulation emulate',
+    'colour color', 'colourise colorize', 'visualise visualize visualisation visualization',
+    'optimise optimize optimisation optimization', 'analyse analyze analyser analyzer',
+    'licence license', 'catalogue catalog', 'behaviour behavior', 'normalise normalize normalisation normalization'
   ];
 
-  /* Query words that name a language: boost that language's repos. */
+  /* Query words that name a language: they lean towards that language rather than demand a word. */
   var LANG_WORDS = {
     python: 'Python', py: 'Python',
-    javascript: 'JavaScript', js: 'JavaScript',
+    javascript: 'JavaScript', js: 'JavaScript', node: 'JavaScript', nodejs: 'JavaScript',
     typescript: 'TypeScript', ts: 'TypeScript',
     go: 'Go', golang: 'Go',
     rust: 'Rust', rs: 'Rust'
@@ -162,20 +127,25 @@
       if (L && have[L]) LANG_WORDS[w] = L;
     });
   }
-  /* Close cousins get part of the boost (TypeScript is JavaScript with opinions). */
+  /* Close cousins get part of the lean (TypeScript is JavaScript with opinions). */
   var LANG_KIN = { JavaScript: 'TypeScript', TypeScript: 'JavaScript' };
 
-  var FIELD_WEIGHT = {
-    keywords: 5, name: 4.5, topics: 3.5, lang: 3.5, epitaph: 3,
-    description: 2.5, domain: 1.5, excerpt: 1.2
-  };
-  var TEXT_FIELDS = ['keywords', 'name', 'topics', 'epitaph', 'description', 'domain', 'excerpt'];
+  /* Fields, most telling first. Weight: how much one mention counts. B: how much a long
+     field is discounted (a word in a three-word name says more than one in a paragraph). */
+  var FIELDS = ['name', 'topics', 'description', 'epitaph', 'keywords', 'excerpt'];
+  var FW = [5, 3.5, 2.2, 1.4, 1.2, .7];
+  var FB = [.3, .3, .7, .6, .5, .75];
+  var NF = FIELDS.length;
+  var K1 = 1.2;
 
-  /* Match quality: how much a kind of hit is worth relative to an exact one. */
-  var Q_EXACT = 1, Q_SYN = .82, Q_PREFIX = .6, Q_FRAGMENT = .5;
+  /* Match quality relative to the word itself. */
+  var Q_EXACT = 1, Q_JOINED = .9, Q_SYN = .8, Q_PREFIX = .6, Q_FRAGMENT = .6, Q_GUESS = .5;
 
   var MAX_RESULTS = 8;
-  var MAX_TERMS = 24;
+  var MAX_TERMS = 12;
+  var PREFIX_MAX = 48;     // a short prefix while typing expands to at most this many words
+  var PHRASE_CHECK = 60;   // only the leaders are checked for the exact phrase
+  var MIN_PCT = 40;        // below this, a result is not shown at all
 
   function toSet(str) {
     var s = Object.create(null);
@@ -183,13 +153,29 @@
     return s;
   }
 
-  /* Lowercase, strip punctuation, split on whitespace, hyphens, underscores, dots, slashes. */
+  /* Text -> chunks; a chunk is a run joined by hyphens, dots or underscores ("jieba-rs"),
+     with camelCase split ("PolyglotDB" -> polyglot, db). Each chunk gives its parts and,
+     when it has several, the parts run together ("jiebars"), so either spelling finds it. */
+  function chunks(text) {
+    var out = [];
+    String(text == null ? '' : text).replace(/['’]/g, '')
+      .replace(/[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*/g, function (c) {
+        var parts = [];
+        c.split(/[-_.]/).forEach(function (p) {
+          p.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+            .toLowerCase().split(' ').forEach(function (w) { if (w.length > 1 || /\d/.test(w)) parts.push(w); });
+        });
+        if (parts.length) out.push(parts);
+        return c;
+      });
+    return out;
+  }
+
+  /* Flat word list (for phrase checks and highlighting). */
   function words(text) {
-    return String(text == null ? '' : text)
-      .toLowerCase()
-      .replace(/['’]/g, '')
-      .split(/[^a-z0-9]+/)
-      .filter(function (w) { return w.length > 1 || /\d/.test(w); });
+    var out = [];
+    chunks(text).forEach(function (p) { out.push.apply(out, p); });
+    return out;
   }
 
   var VOWEL = /[aeiouy]/;
@@ -216,7 +202,7 @@
     return (/([^aeiouylsz])\1$/.test(w)) ? w.slice(0, -1) : w;
   }
 
-  /* stem -> list of stems it may stand for (itself first). */
+  /* stem -> the stems it may stand for. */
   var synIndex = Object.create(null);
   SYNONYMS.forEach(function (line) {
     var group = line.split(/\s+/).map(stem);
@@ -226,63 +212,75 @@
     });
   });
 
+  function compact(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+
   /* ------------------------------------------------------------------------
      Index: an inverted index over every repo, built once per repo list.
-     post[stem] holds one number per repo that has the stem: (record << 7) | field bits.
-     A query only touches the repos that share a word with it, so a pool of
-     twenty thousand answers as fast as the hand-picked fifty.
+     post[stem] holds one number per repo that has the stem:
+     record * 2^24 + six 4-bit counts, one per field. A query only touches the
+     repos that share a word with it, so twenty thousand answer about as fast as fifty.
      ------------------------------------------------------------------------ */
 
-  var NF = TEXT_FIELDS.length;
-  var FW = TEXT_FIELDS.map(function (f) { return FIELD_WEIGHT[f]; });
-  var NAME_F = TEXT_FIELDS.indexOf('name');
-  var PHRASE_CHECK = 60;   // only the best few candidates are checked for an exact phrase
-
-  function seq(text) {
-    return words(text).filter(function (w) { return !STOP[w]; }).map(stem);
-  }
+  var SHIFT = 16777216;   // 2^24
 
   function newEngine() {
-    return { recs: [], post: Object.create(null), vocab: [], n: 0, buf: null, mark: null };
+    return { recs: [], post: Object.create(null), vocab: [], n: 0, lens: [], avg: null };
   }
 
   function addRepo(E, r) {
-    var dom = Necro.domain ? Necro.domain(r.domain) : null;
     var texts = [
-      (r.keywords || []).join(' '),
       r.name || r.full_name,
       (r.topics || []).join(' '),
-      r.epitaph,
       r.description,
-      dom ? dom.name : '',
+      r.epitaph && r.epitaph.replace(/\.$/, '') !== String(r.description || '').replace(/\.$/, '') ? r.epitaph : '',
+      (r.keywords || []).join(' '),
       r.excerpt
     ];
-    var masks = Object.create(null);
+    var counts = Object.create(null);
     for (var f = 0; f < NF; f++) {
-      var ws = words(texts[f]);
-      for (var k = 0; k < ws.length; k++) {
-        if (STOP[ws[k]]) continue;
-        var st = stem(ws[k]);
-        masks[st] = (masks[st] | 0) | (1 << f);
-      }
+      var len = 0;
+      chunks(texts[f]).forEach(function (parts) {
+        for (var k = 0; k < parts.length; k++) {
+          if (STOP[parts[k]]) continue;
+          bump(counts, stem(parts[k]), f);
+          len++;
+        }
+        if (parts.length > 1) bump(counts, stem(parts.join('')), f);
+      });
+      E.lens.push(len);
     }
     var i = E.recs.length;
-    for (var s in masks) (E.post[s] || (E.post[s] = [])).push((i << 7) | masks[s]);
+    for (var s in counts) (E.post[s] || (E.post[s] = [])).push(i * SHIFT + counts[s]);
     E.recs.push({
       repo: r,
       lang: r.language || '',
-      compactName: String(r.name || '').toLowerCase().replace(/[^a-z0-9]/g, '')
+      name: compact(r.name),
+      full: compact(r.full_name)
     });
+  }
+  /* Add one to field f's 4-bit count (it stops at 15; a word said fifteen times has made its point). */
+  function bump(counts, s, f) {
+    var v = counts[s] | 0, c = (v >>> (f * 4)) & 15;
+    if (c < 15) counts[s] = v + (1 << (f * 4));
   }
 
   function finish(E) {
     E.n = E.recs.length;
     E.vocab = Object.keys(E.post).sort();
-    E.buf = new Float32Array(E.n * NF);      // per term: best match quality per record and field
+    var lens = new Uint16Array(E.lens.length), avg = new Float64Array(NF);
+    for (var j = 0; j < E.lens.length; j++) { lens[j] = Math.min(65535, E.lens[j]); avg[j % NF] += E.lens[j]; }
+    for (var f = 0; f < NF; f++) avg[f] = Math.max(1, avg[f] / Math.max(1, E.n));
+    E.lens = lens;
+    E.avg = avg;
+    /* Scratch space reused by every query. */
+    E.q = new Float32Array(E.n);      // per term: quality of the best match per record
+    E.s = new Float32Array(E.n);      // per term: saturated weight of that match (0..1)
+    E.m = new Uint8Array(E.n);        // per term: fields it was found in, one bit each
+    E.and = new Uint8Array(E.n);      // per query: fields that hold every word
     E.mark = new Uint8Array(E.n);
-    E.raw = new Float64Array(E.n);
+    E.bm = new Float64Array(E.n);
     E.cov = new Float64Array(E.n);
-    E.content = new Uint8Array(E.n);
+    E.hits = new Uint8Array(E.n);
     E.seen = new Uint8Array(E.n);
     return E;
   }
@@ -315,7 +313,7 @@
       var until = Date.now() + 12;
       while (at < items.length) {
         addRepo(E, items[at++]);
-        if ((at & 63) === 0 && Date.now() > until && !(deadline && deadline.timeRemaining && deadline.timeRemaining() > 2)) break;
+        if ((at & 31) === 0 && Date.now() > until && !(deadline && deadline.timeRemaining && deadline.timeRemaining() > 2)) break;
       }
       if (at < items.length) later(step);
       else done(finish(E));
@@ -329,36 +327,60 @@
      Query parsing and matching
      ------------------------------------------------------------------------ */
 
-  /* -> [{stem, word, syns, lang, prefix}] ; prefix: may match as a prefix */
+  /* -> [{stem, word, syns, lang, prefix, parts, joined}]
+     parts: for "near-duplicate", the stems of "near" and "duplicate" (all must be present);
+     joined: a neighbour run together with this word, when the pool spells it that way
+     ("home assistant" -> "homeassistant"). */
   function parseQuery(q, live) {
-    var raw = words(q).slice(0, 64);
-    var typingLast = live && /[a-z0-9]$/i.test(String(q));
+    var text = String(q == null ? '' : q);
+    var typingLast = live && /[a-z0-9]$/i.test(text);
+    var list = chunks(text).slice(0, 32);
     var seen = Object.create(null);
     var terms = [];
-    raw.forEach(function (w, i) {
+    list.forEach(function (parts, ci) {
+      var typing = typingLast && ci === list.length - 1;
+      if (parts.length > 1) {
+        var kept = parts.filter(function (w) { return !STOP[w]; });
+        if (!kept.length) return;
+        var whole = stem(parts.join(''));
+        if (seen[whole]) return;
+        seen[whole] = true;
+        terms.push({ stem: whole, word: parts.join('-'), syns: [], lang: null, prefix: false,
+          parts: kept.length > 1 ? kept.map(stem) : null, single: kept.length === 1 ? stem(kept[0]) : null });
+        return;
+      }
+      var w = parts[0];
       if (STOP[w]) return;
       var s = stem(w);
       if (seen[s]) return;
       seen[s] = true;
-      var typing = typingLast && i === raw.length - 1;
       var known = engine.post[s] || synIndex[s];
       terms.push({
         stem: s,
         word: w,
         syns: synIndex[s] || [],
         lang: LANG_WORDS[w] || null,
-        prefix: typing ? s.length >= 2 : (!known && s.length >= 3)
+        prefix: typing ? s.length >= 3 : false,
+        guess: !typing && !known && s.length >= 5,
+        parts: null
       });
     });
+    /* Neighbours the pool writes as one word. */
+    for (var i = 0; i + 1 < terms.length; i++) {
+      var a = terms[i], b = terms[i + 1];
+      if (a.parts || b.parts) continue;
+      var j = stem(a.word + b.word);
+      if (engine.post[j]) { a.joined = j; b.joined = j; }
+    }
     return terms.slice(0, MAX_TERMS);
   }
 
-  /* Best quality with which term t matches a single document stem d. */
+  /* Does document stem d answer term t? (used for quiet highlighting) */
   function matchStem(t, d) {
-    if (d === t.stem) return Q_EXACT;
-    if (t.syns.indexOf(d) > -1) return Q_SYN;
-    if (t.prefix && d.length > t.stem.length && d.lastIndexOf(t.stem, 0) === 0) return Q_PREFIX;
-    return 0;
+    if (d === t.stem || d === t.single) return true;
+    if (t.syns.indexOf(d) > -1) return true;
+    if (t.parts && t.parts.indexOf(d) > -1) return true;
+    return !!(t.prefix && d.length > t.stem.length && d.lastIndexOf(t.stem, 0) === 0);
   }
 
   /* First index in the sorted vocabulary at or after s. */
@@ -371,75 +393,106 @@
     return lo;
   }
 
-  /* Every record term t touches, with its score.
-     -> {recs:[i], score:[..], quality:[..], content:[0|1]} ; recs.length is the document frequency. */
-  function termHits(E, t) {
-    var buf = E.buf, mark = E.mark, touched = [];
-    function apply(list, q) {
+  /* BM25F: field counts, weighted and length-normalised, summed, then saturated to 0..1. */
+  function saturate(E, i, packed) {
+    var tf = 0, o = i * NF;
+    for (var f = 0; f < NF; f++) {
+      var c = (packed >>> (f * 4)) & 15;
+      if (c) tf += FW[f] * c / (1 - FB[f] + FB[f] * E.lens[o + f] / E.avg[f]);
+    }
+    return tf / (K1 + tf);
+  }
+
+  function fieldBits(packed) {
+    var m = 0;
+    for (var f = 0; f < NF; f++) if ((packed >>> (f * 4)) & 15) m |= 1 << f;
+    return m;
+  }
+
+  /* Every record a single word touches -> list of record ids; E.q / E.s hold the best match,
+     E.m the fields it turned up in. */
+  function wordHits(E, t) {
+    var Q = E.q, S = E.s, M = E.m, mark = E.mark, touched = [];
+    function apply(list, quality) {
       if (!list) return;
       for (var j = 0; j < list.length; j++) {
-        var v = list[j], i = v >>> 7, m = v & 127, o = i * NF;
-        if (!mark[i]) { mark[i] = 1; touched.push(i); }
-        for (var f = 0; f < NF; f++) if ((m & (1 << f)) && buf[o + f] < q) buf[o + f] = q;
+        var v = list[j], i = Math.floor(v / SHIFT), packed = v - i * SHIFT, s = saturate(E, i, packed);
+        if (!mark[i]) { mark[i] = 1; touched.push(i); Q[i] = 0; S[i] = 0; M[i] = 0; }
+        if (quality * s > Q[i] * S[i]) { Q[i] = quality; S[i] = s; }
+        M[i] |= fieldBits(packed);
       }
     }
     apply(E.post[t.stem], Q_EXACT);
-    for (var s = 0; s < t.syns.length; s++) apply(E.post[t.syns[s]], Q_SYN);
-    if (t.prefix) {
+    if (t.single) apply(E.post[t.single], Q_EXACT);
+    if (t.joined) apply(E.post[t.joined], Q_JOINED);
+    for (var k = 0; k < t.syns.length; k++) apply(E.post[t.syns[k]], Q_SYN);
+    if (t.prefix || t.guess) {
+      /* The commonest completions, not the first in the alphabet: "pro" should reach "provider". */
+      var ext = [];
       for (var p = lowerBound(E.vocab, t.stem); p < E.vocab.length; p++) {
         var d = E.vocab[p];
         if (d.lastIndexOf(t.stem, 0) !== 0) break;
-        if (d.length > t.stem.length) apply(E.post[d], Q_PREFIX);
+        if (d.length > t.stem.length) ext.push(d);
       }
+      if (ext.length > PREFIX_MAX) {
+        ext.sort(function (a, b) { return E.post[b].length - E.post[a].length; });
+        ext.length = PREFIX_MAX;
+      }
+      for (var x = 0; x < ext.length; x++) apply(E.post[ext[x]], t.prefix ? Q_PREFIX : Q_GUESS);
     }
     /* Part of a run-together name ("jsonschema" for "schema"). */
     if (t.stem.length >= 5) {
+      var sName = FW[0] / (K1 + FW[0]) * .8;
       for (var r = 0; r < E.n; r++) {
-        var on = r * NF + NAME_F;
-        if (buf[on] === 0 && E.recs[r].compactName.indexOf(t.stem) > -1) {
-          buf[on] = Q_FRAGMENT;
-          if (!mark[r]) { mark[r] = 1; touched.push(r); }
-        }
+        if (E.recs[r].name.indexOf(t.stem) < 0) continue;
+        if (!mark[r]) { mark[r] = 1; touched.push(r); Q[r] = 0; S[r] = 0; M[r] = 0; }
+        if (Q_FRAGMENT * sName > Q[r] * S[r]) { Q[r] = Q_FRAGMENT; S[r] = sName; }
+        M[r] |= 1;
       }
     }
-    /* A language named in the query. */
-    var langHit = null;
-    if (t.lang) {
-      langHit = Object.create(null);
-      for (var g = 0; g < E.n; g++) {
-        var L = E.recs[g].lang;
-        var c = L === t.lang ? FIELD_WEIGHT.lang : (LANG_KIN[t.lang] === L ? FIELD_WEIGHT.lang * .4 : 0);
-        if (c) { langHit[g] = c; if (!mark[g]) { mark[g] = 1; touched.push(g); } }
-      }
-    }
+    return touched;
+  }
 
-    var out = { recs: [], score: [], quality: [], content: [] };
-    for (var k = 0; k < touched.length; k++) {
-      var i = touched[k], o = i * NF, best = 0, sum = 0;
-      for (var f = 0; f < NF; f++) {
-        var q = buf[o + f];
-        if (!q) continue;
-        buf[o + f] = 0;
-        var cf = FW[f] * q;
-        sum += cf;
-        if (cf > best) best = cf;
+  /* Hits for a query term -> {recs, q:[], s:[]}. A hyphenated term needs every part
+     (or the run-together form): "near" alone does not answer "near-duplicate". */
+  function termHits(E, t) {
+    var out = { recs: [], q: [], s: [], m: [] }, mark = E.mark, i, k;
+    if (!t.parts) {
+      var touched = wordHits(E, t);
+      for (k = 0; k < touched.length; k++) {
+        i = touched[k]; mark[i] = 0;
+        out.recs.push(i); out.q.push(E.q[i]); out.s.push(E.s[i]); out.m.push(E.m[i]);
       }
-      mark[i] = 0;
-      var textBest = best;
-      if (langHit && langHit[i]) { sum += langHit[i]; if (langHit[i] > best) best = langHit[i]; }
-      if (!best) continue;
-      out.recs.push(i);
-      out.score.push(Math.min(best * 1.6, best + .25 * (sum - best)));
-      out.quality.push(Math.min(1, best / 3));
-      out.content.push(!t.lang && textBest > 0 ? 1 : 0);
+      return out;
+    }
+    var acc = Object.create(null), need = t.parts.length;
+    t.parts.forEach(function (ps) {
+      var sub = { stem: ps, syns: synIndex[ps] || [], parts: null };
+      var hits = wordHits(E, sub);
+      for (var h = 0; h < hits.length; h++) {
+        var r = hits[h]; mark[r] = 0;
+        var a = acc[r] || (acc[r] = { n: 0, q: 1, s: 0, m: 63 });
+        a.n++; a.q = Math.min(a.q, E.q[r]); a.s += E.s[r] / need; a.m &= E.m[r];
+      }
+    });
+    var whole = wordHits(E, { stem: t.stem, syns: [], parts: null });
+    for (k = 0; k < whole.length; k++) {
+      i = whole[k]; mark[i] = 0;
+      var a2 = acc[i] || (acc[i] = { n: 0, q: 0, s: 0, m: 0 });
+      if (E.q[i] * E.s[i] >= a2.q * a2.s || a2.n < need) { a2.n = need; a2.q = E.q[i]; a2.s = E.s[i]; a2.m = E.m[i]; }
+    }
+    for (var key in acc) {
+      var x = acc[key];
+      if (x.n < need) continue;
+      out.recs.push(+key); out.q.push(x.q); out.s.push(x.s); out.m.push(x.m);
     }
     return out;
   }
 
-  /* Do the query's terms appear in order, consecutively, in the repo's name, epitaph or description? */
-  function hasPhrase(terms, r) {
-    if (terms.length < 2) return false;
-    var stems = terms.map(function (t) { return t.stem; });
+  /* Do the query's words appear in order, consecutively, in the name, epitaph or description? */
+  function seq(text) { return words(text).filter(function (w) { return !STOP[w]; }).map(stem); }
+  function hasPhrase(stems, r) {
+    if (stems.length < 2) return false;
     return [seq(r.name), seq(r.epitaph), seq(r.description)].some(function (p) {
       outer:
       for (var i = 0; i + stems.length <= p.length; i++) {
@@ -450,48 +503,72 @@
     });
   }
 
-  /* Best match: 86 to 97% when well covered, honestly lower (55 to 70%) when not. */
-  function topPercent(cover) {
-    if (cover >= .6) return 86 + 11 * (cover - .6) / .4;
-    if (cover <= .4) return 55 + 15 * Math.max(0, cover) / .4;
-    return 70 + 16 * (cover - .4) / .2;
-  }
+  /* How many of n informative words a result must answer: all of one or two, most of more
+     ("arbitrary precision math" needs two of three; one rare word out of three is luck). */
+  function needed(n) { return n <= 2 ? n : Math.ceil(n * .6); }
 
   /* rank(query, {lang, live}) -> [{repo, score, cover, pct}] best first, at most 8.
-     Rarer terms say more: each term is weighted by a smoothed inverse document frequency. */
+     Score: BM25F per word, weighted by how rare the word is, times how much of the query
+     is covered. Resonance: coverage first, then how strongly the fields say it; full
+     marks only for a query answered in full, in the fields that matter. */
   function rank(query, opts) {
     opts = opts || {};
     var E = engine;
-    var terms = parseQuery(query, opts.live);
-    if (!terms.length || !E.n) return [];
+    var all = parseQuery(query, opts.live);
+    if (!all.length || !E.n) return [];
+
+    /* Language words lean; they only count as words to match when nothing else was asked. */
+    var leanLang = null;
+    var terms = all.filter(function (t) { if (t.lang) { leanLang = leanLang || t.lang; return false; } return true; });
+    if (!terms.length) { terms = all; leanLang = null; }
 
     var hits = terms.map(function (t) { return termHits(E, t); });
-    var weights = hits.map(function (h) { return Math.log(1 + E.n / (h.recs.length || .5)); });
-    var totalW = weights.reduce(function (a, b) { return a + b; }, 0) || 1;
-    var hasContent = terms.some(function (t) { return !t.lang; });
+    var idf = hits.map(function (h) { var df = h.recs.length; return Math.log(1 + (E.n - df + .5) / (df + .5)); });
+    var totalW = 0;
+    idf.forEach(function (w) { totalW += w; });
+    /* A word nobody has ever written still counts against coverage, at the weight of the rarest. */
+    var maxW = Math.log(1 + (E.n + .5) / .5);
+    hits.forEach(function (h, ti) { if (!h.recs.length) { totalW += maxW - idf[ti]; idf[ti] = maxW; } });
+    var need = needed(terms.length);
     var filter = opts.lang || '';
 
-    var raw = E.raw, cov = E.cov, content = E.content, seen = E.seen, cand = [];
+    var bm = E.bm, cov = E.cov, nhit = E.hits, both = E.and, seen = E.seen, cand = [];
     hits.forEach(function (h, ti) {
-      var w = weights[ti];
+      var w = idf[ti];
       for (var k = 0; k < h.recs.length; k++) {
         var i = h.recs[k];
-        if (!seen[i]) { seen[i] = 1; cand.push(i); raw[i] = 0; cov[i] = 0; content[i] = 0; }
-        raw[i] += w * h.score[k];
-        cov[i] += w * h.quality[k];
-        if (h.content[k]) content[i] = 1;
+        if (!seen[i]) { seen[i] = 1; cand.push(i); bm[i] = 0; cov[i] = 0; nhit[i] = 0; both[i] = 63; }
+        both[i] &= h.m[k];
+        bm[i] += w * h.q[k] * h.s[k];
+        cov[i] += w * h.q[k];
+        if (h.q[k] >= Q_GUESS) nhit[i]++;
       }
     });
 
+    var qName = compact(query);
     var scored = [];
     for (var c = 0; c < cand.length; c++) {
       var i = cand[c];
       seen[i] = 0;
       var rec = E.recs[i];
       if (filter && rec.lang !== filter) continue;
-      if (!raw[i] || (hasContent && !content[i])) continue;
-      var cv = cov[i] / totalW;
-      scored.push({ repo: rec.repo, score: raw[i] * (.25 + .75 * Math.pow(cv, 1.4)), cover: cv });
+      var exact = qName.length >= 3 && (rec.name === qName || rec.full === qName);
+      if (!exact && nhit[i] < need) continue;
+      var cover = cov[i] / totalW;
+      if (!exact && cover < .5) continue;
+      var strength = cov[i] ? bm[i] / cov[i] : 0;          // 0..1, how loudly the fields say it
+      var score = bm[i] * cover;
+      var pct = 100 * Math.pow(Math.min(1, cover), 1.3) * (.42 + .58 * strength);
+      /* Words found together in one field above the README belong together; one in the
+         topics and another deep in the README may just be passing each other. */
+      if (terms.length > 1 && !(both[i] & 31)) { score *= .85; pct *= .85; }
+      if (leanLang) {
+        if (rec.lang === leanLang) score *= 1.3;
+        else if (LANG_KIN[leanLang] === rec.lang) score *= 1.1;
+        else pct *= .92;
+      }
+      if (exact) { score = score * 3 + 1000; pct = 99; }
+      scored.push({ repo: rec.repo, score: score, cover: cover, pct: pct });
     }
 
     function order(a, b) {
@@ -501,23 +578,19 @@
     scored.sort(order);
     if (!scored.length) return [];
 
-    /* The phrase bonus (15%) can only reorder near neighbours: check the leaders only. */
+    /* The phrase bonus can only reorder near neighbours: check the leaders only. */
     if (terms.length > 1) {
+      var stems = terms.filter(function (t) { return !t.parts; }).map(function (t) { return t.stem; });
       var head = scored.slice(0, PHRASE_CHECK);
-      head.forEach(function (x) { if (hasPhrase(terms, x.repo)) x.score *= 1.15; });
+      head.forEach(function (x) { if (hasPhrase(stems, x.repo)) { x.score *= 1.15; x.pct = Math.min(99, x.pct + 3); } });
       head.sort(order);
       scored = head.concat(scored.slice(PHRASE_CHECK));
     }
 
-    var top = scored[0];
-    var floor = top.score * .035;
-    var out = scored.filter(function (x) { return x.score >= floor && x.cover >= .1; }).slice(0, MAX_RESULTS);
-    var best = topPercent(top.cover);
-    out.forEach(function (x, i) {
-      var ratio = x.score / top.score;
-      x.pct = i === 0 ? Math.round(best) : Math.round(41 + (best - 41) * Math.pow(ratio, .6));
-    });
-    /* Rounding can tie a lower rank with a higher one; keep the column strictly honest. */
+    var floor = scored[0].score * .2;
+    var out = scored.filter(function (x) { return x.score >= floor && x.pct >= MIN_PCT; }).slice(0, MAX_RESULTS);
+    out.forEach(function (x) { x.pct = Math.min(x.pct >= 99 ? 99 : 98, Math.round(x.pct)); });
+    /* The list is ordered by score; keep the column from ever rising down the page. */
     for (var j = 1; j < out.length; j++) if (out[j].pct > out[j - 1].pct) out[j].pct = out[j - 1].pct;
     return out;
   }
