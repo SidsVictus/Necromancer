@@ -93,12 +93,53 @@ def delete_me(request: Request):
 # Finding and raising
 # ---------------------------------------------------------------------------
 
+def _stored_meta(s, owner: str, name: str) -> dict | None:
+    """A GitHub-shaped object built from our own row, for when GitHub is unreachable."""
+    import json as _json
+
+    from sqlalchemy import func
+
+    from necromancer.db.models import Repo
+
+    row = s.query(Repo).filter(func.lower(Repo.full_name) == f"{owner}/{name}".lower()).first()
+    if row is None:
+        return None
+    try:
+        topics = _json.loads(row.topics) if row.topics else []
+    except ValueError:
+        topics = []
+    return {
+        "id": row.github_id,
+        "full_name": row.full_name,
+        "description": row.description,
+        "language": row.language,
+        "stargazers_count": row.stars,
+        "license": {"spdx_id": row.license} if row.license else None,
+        "topics": topics if isinstance(topics, list) else [],
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+        "pushed_at": row.pushed_at.isoformat() if row.pushed_at else None,
+        "archived": bool(row.archived),
+        "fork": bool(row.is_fork),
+        "size": row.size_kb or 1,
+        "_readme": row.readme or "",
+    }
+
+
 @router.get("/lookup", summary="Check a project before marking it", dependencies=ON)
 async def lookup(request: Request, repo: str = Query(..., min_length=1, max_length=300)):
     ctx = ctx_of(request)
     owner, name = rules.parse_repo_ref(repo)
     login = await run_in_threadpool(_as_user, ctx, request, lambda s, user: user.login)
-    meta = await fetch_repo(ctx, owner, name)
+    try:
+        meta = await fetch_repo(ctx, owner, name)
+    except ApiError as exc:
+        if exc.status not in (502, 503):
+            raise
+        # GitHub cannot be asked right now. A project we already hold can
+        # still be shown from our own copy; anything else has to wait.
+        meta = await run_in_threadpool(_as_user, ctx, request, lambda s, user: _stored_meta(s, owner, name))
+        if meta is None:
+            raise
     facts = service.facts_from_meta(meta)
     reason = rules.refusal_reason(meta, ctx.contrib.max_stars)
 
