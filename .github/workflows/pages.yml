@@ -1,0 +1,46 @@
+name: Publish site
+
+# Publishes FRONTEND/ to GitHub Pages at https://sidsvictus.github.io/Necromancer/
+#
+# It runs only when started by hand (Actions tab > Publish site > Run workflow).
+# Before the first run, set Settings > Pages > Source to "GitHub Actions".
+#
+# To publish on every push to main instead, add a push trigger under "on:":
+#
+#   push:
+#     branches: [main]
+#     paths: ["FRONTEND/**"]
+#
+# The site is static and uses relative paths only, so nothing needs building.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One publish at a time; a newer run waits rather than cancelling one halfway.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: FRONTEND
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -366,6 +366,10 @@ body::before {
   border-color: var(--leaf);
   background: rgba(116, 173, 128, .1);
 }
+/* The "+N more" toggle that ends a long row: a dashed edge, so it reads as more of the row, not a filter. */
+.chip--more { border-style: dashed; color: var(--bone-faint); }
+.chip--more:hover { color: var(--bone); }
+.chip--more[aria-expanded="true"] { border-style: solid; }
 .chip__count { color: var(--bone-faint); }
 .chip[aria-pressed="true"] .chip__count { color: var(--leaf); }
 

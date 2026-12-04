@@ -347,15 +347,40 @@
      ------------------------------------------------------------------------ */
 
   var COUNT_MS = 1200;
+  var counted = false;      // the figures have counted up once; later updates just change the numbers
+  var stopCount = null;
+  var fromApi = false;
+  var LANG_SHOWN = 7;       // languages in the bar before the rest are folded together
+
+  /* "Go, JavaScript, Python" or, for a long list, "Go, JavaScript, Python, Rust, TypeScript and 20 more". */
+  function languageNote(list) {
+    var items = (Array.isArray(list) ? list : []).filter(function (x) { return x && x.name; });
+    if (!items.length) return null;
+    if (items.length <= 6) return items.map(function (x) { return x.name; }).join(', ');
+    items = items.slice().sort(function (a, b) { return (+b.count || 0) - (+a.count || 0); });
+    return items.slice(0, 5).map(function (x) { return x.name; }).join(', ') + ' and ' + (items.length - 5) + ' more';
+  }
+
+  /* Many languages: the biggest keep their own segment, the rest share one. */
+  function foldLanguages(items) {
+    if (items.length <= LANG_SHOWN + 1) return items;
+    var sorted = items.slice().sort(function (a, b) { return b.count - a.count; });
+    var keep = sorted.slice(0, LANG_SHOWN);
+    var rest = sorted.slice(LANG_SHOWN).reduce(function (n, x) { return n + x.count; }, 0);
+    return keep.concat([{ name: 'Everything else', count: rest, other: true }]);
+  }
 
   function pct(n, total) { return total ? n / total * 100 : 0; }
   function fmtPct(p) { return (p > 0 && p < .1 ? '<0.1' : p.toFixed(1)) + '%'; }
 
   /* Count from zero with an ease-out, thousands separators all the way. */
+  var countGen = 0;   // bumped when new figures arrive, so an older count-up stops writing
   function countUp(el, value, delay) {
     if (N.reduced || value <= 0) { el.textContent = N.fmt.num(value); return; }
     var start = 0;
+    var gen = countGen;
     function frame(t) {
+      if (gen !== countGen) return;
       if (!start) start = t;
       var k = Math.min(1, (t - start) / COUNT_MS);
       var e = 1 - Math.pow(1 - k, 4);
@@ -440,7 +465,7 @@
       var notes = {
         judged: isNum(L.judged) && isNum(L.exhumed) && L.exhumed ? fmtPct(pct(L.judged, L.exhumed)) + ' of everything so far' : null,
         awaiting: isNum(L.awaiting) && isNum(L.exhumed) && L.exhumed ? fmtPct(pct(L.awaiting, L.exhumed)) + ' of everything so far — reading takes time' : null,
-        languages: Array.isArray(L.byLanguage) && L.byLanguage.length ? L.byLanguage.map(function (x) { return x && x.name; }).filter(Boolean).join(', ') : null
+        languages: languageNote(L.byLanguage)
       };
       slice(figs.querySelectorAll('[data-figure]')).forEach(function (cell) {
         var key = cell.getAttribute('data-figure');
@@ -452,15 +477,19 @@
           if (notes[key]) note.textContent = notes[key];
           else note.parentNode.removeChild(note);
         }
+        cell.hidden = false;
         var num = cell.querySelector('[data-count]');
         if (num) {
-          num.textContent = N.fmt.num(N.reduced ? v : 0);
+          num.textContent = N.fmt.num(N.reduced || counted ? v : 0);
           counters.push([num, v]);
         }
       });
       if (!counters.length) figs.hidden = true;
-      else {
-        N.observe(figs, function () {
+      else if (!counted) {
+        figs.hidden = false;
+        if (stopCount) stopCount();
+        stopCount = N.observe(figs, function () {
+          counted = true;
           counters.forEach(function (c, i) { countUp(c[0], c[1], i * 110); });
         }, { once: true, threshold: .3 });
       }
@@ -474,6 +503,7 @@
       GROUPS.forEach(function (g) {
         var items = (Array.isArray(L[g.key]) ? L[g.key] : []).filter(function (x) { return x && isNum(x.count) && x.count > 0 && x.name; });
         if (!items.length) return;
+        if (g.key === 'byLanguage') items = foldLanguages(items);
         var out = barHTML(g, items, n++);
         if (out.tiny) tinyNote = true;
         html += out.html;
@@ -483,7 +513,7 @@
         if (tinyNote) html += '<p class="ledger__foot reveal"><span class="ledger__foot-text"><span class="ledger__foot-mark" aria-hidden="true">*</span> Under 1% of the total — drawn wider than it really is so that you can see it. Everything else is to scale.</span></p>';
         bars.innerHTML = html;
         bars.hidden = false;
-        initBarHover(bars);
+        if (!bars.hasAttribute('data-hover')) { bars.setAttribute('data-hover', ''); initBarHover(bars); }
       }
     }
 
@@ -491,8 +521,22 @@
     if (caption) {
       var date = L.snapshot ? N.fmt.date(L.snapshot) : '';
       if (!any) caption.textContent = 'No figures in this copy of the ledger';
+      else if (N.data.source === 'corpus' || fromApi) caption.textContent = date ? 'Last counted ' + date : 'Counted from everything dug up so far';
       else caption.textContent = 'Numbers from an early test run' + (date ? ' — ' + date : '');
     }
+  }
+
+  /* Fresh figures from the API replace the file's, once they arrive. */
+  function initLedgerApi() {
+    if (!N.apiOn) return;
+    N.api('/stats').then(function (L) {
+      if (!L || typeof L !== 'object' || !isNum(L.exhumed)) return;
+      N.data.ledger = L;
+      fromApi = true;
+      countGen++;
+      if (N.refreshFacts) N.refreshFacts();
+      initLedger();
+    }).catch(function () {});
   }
 
   /* Hovering a segment or a legend key picks out the pair. */
@@ -520,4 +564,5 @@
   initVows();
   initTerminal();
   initLedger();
+  initLedgerApi();
 })();
