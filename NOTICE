@@ -1,0 +1,25 @@
+Necromancer
+Copyright (C) 2026 SidsVictus
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License, version 3, as published by
+the Free Software Foundation. It is distributed without any warranty. The full
+text of the licence is in the LICENSE file.
+
+If you run a modified version of this program as a service that other people
+use over a network, section 13 of the licence requires you to offer those
+people the source code of your version.
+
+
+Name and logo
+
+The licence above covers the code. It does not cover the name "Necromancer" as
+used for this project, the logo, or the banner artwork. Do not use them to name
+or promote a fork or a hosted copy without permission. Saying that something is
+"a fork of Necromancer" or "based on Necromancer" is fine.
+
+
+The pool
+
+The full collection of projects and labels that a running Necromancer service
+builds up is kept outside this repository and is not licensed by it.

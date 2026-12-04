@@ -1,0 +1,259 @@
+/* ==========================================================================
+   Footer: "Bedrock"
+   The bottom of the dig. A block of small print, then the name itself sunk
+   into the ground, then the base line. js/footer.js raises the word a little
+   and grows the leaves once, when it scrolls into view.
+   ========================================================================== */
+
+/* ---------- The join: the closing's vines root in the footer's soil ---------- */
+
+.foot {
+  --foot-stone: var(--moss);                   /* the word: a shade off the ground */
+  --foot-rim: rgba(244, 234, 215, .26);     /* light catching its top edges */
+  --foot-row: 32px;                         /* list rhythm, shared by every column */
+  position: relative;
+  padding-top: clamp(64px, 6.4vw, 92px);
+  background: var(--ink-0);
+  color: var(--bone-dim);
+  font-size: var(--step--1);
+}
+
+/* The surface: one hairline and a scatter of pebbles just under it. */
+.foot::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 22px;
+  border-top: 1px solid var(--line-strong);
+  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='720' height='22'><path d='M20.8 6.2l1.7 .2M39.2 9.1l4.2 -.7M87.1 13l1.3 -.1M143.1 7.3l3.6 -.5M174 4.9l2.9 .5M223.8 15.8l2.5 .2M247.3 6l3.4 .3M288.1 4.6l2.1 -.2M321.3 12.4l1.9 .3M386.8 4.3l2.5 0M406 8.9l4.2 -.7M456.3 5l3.1 .5M504.2 4.6l2.8 .5M544.9 9.5l3.3 -.5M594.2 5.5l3.2 .6M615.1 12l3.2 -.4M647.6 17.9l4.5 -.7M703.7 7.1l2 .1' fill='none' stroke='%23F4EAD7' stroke-opacity='.2' stroke-width='1.5' stroke-linecap='round'/></svg>") repeat-x 0 0 / 720px 22px;
+  pointer-events: none;
+}
+
+/* ---------- Columns ---------- */
+
+.foot__cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, .8fr) minmax(0, .9fr) minmax(0, 1.4fr);
+  gap: var(--space-6) clamp(24px, 3.4vw, 56px);
+  align-items: start;
+}
+
+.foot__brand { display: flex; flex-direction: column; align-items: flex-start; }
+
+.foot__mark {
+  display: block;
+  width: 48px;
+  height: 48px;
+  margin: -6px 0 0 -4px;                    /* optical: the skull sits inside its field */
+  border-radius: 50%;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--ink-0);
+}
+.foot__mark img {
+  width: 100%;
+  height: 100%;
+  mix-blend-mode: lighten;
+  transform: scale(1.08);
+  transition: transform var(--t-3) var(--ease-out);
+}
+.foot__mark:hover img { transform: scale(1.14) rotate(-3deg); }
+
+.foot__vow {
+  margin-top: var(--space-5);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 500;
+  font-size: var(--step-2);
+  line-height: 1.1;
+  color: var(--bone);
+}
+.foot__about {
+  max-width: 25ch;
+  margin-top: var(--space-3);
+  font-size: .9rem;
+  line-height: 1.55;
+  color: var(--bone-dim);
+  text-wrap: pretty;
+}
+
+.foot__head {
+  margin: 0 0 18px;
+  font-family: var(--font-caps);
+  font-weight: 500;
+  font-size: var(--step--2);
+  line-height: 1.4;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--bone-faint);
+}
+
+.foot__list li {
+  padding-block: calc((var(--foot-row) - 1.45em) / 2);
+  font-size: .9rem;
+  line-height: 1.45;
+}
+
+.foot__link {
+  display: inline-block;
+  padding-bottom: 2px;
+  color: var(--bone-dim);
+  text-decoration: none;
+  background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
+  transition: color var(--t-1) ease, background-size var(--t-2) var(--ease-out);
+}
+.foot__link:hover,
+.foot__link:focus-visible {
+  color: var(--leaf-bright);
+  background-size: 100% 1px;
+}
+
+.foot__list--print li { color: var(--bone-faint); }
+/* A two-part line only ever breaks at its dash. */
+.foot__keep { white-space: nowrap; }
+
+/* ---------- The word, sunk into the ground ---------- */
+
+.foot__dig {
+  position: relative;
+  margin-top: clamp(56px, 6vw, 88px);
+  /* On very wide screens the name outgrows the text grid a little; never as far as the depth gauge. */
+  margin-inline: calc(-1 * clamp(0px, (100vw - 1440px) / 2, 180px));
+}
+
+.foot__word {
+  width: 100%;
+  height: auto;
+  overflow: visible;                        /* leaves may grow above the box; the mask keeps the bottom */
+}
+
+.foot__rim,
+.foot__stone {
+  font-family: var(--font-caps);
+  font-weight: 500;
+  font-size: 116px;
+}
+.foot__word--stack .foot__rim,
+.foot__word--stack .foot__stone { font-size: 212px; }
+.foot__rim { fill: var(--foot-rim); }
+.foot__stone { fill: var(--foot-stone); }
+
+/* One line on wide screens, two on phones. */
+.foot__word--stack { display: none; }
+
+.foot__ground {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.foot__pebbles {
+  fill: none;
+  stroke: rgba(244, 234, 215, .18);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Sunk a little deeper until it is seen; rises once. Only when JS is there to raise it. */
+.js .foot__rise { transform: translateY(16px); }
+.js .foot__word--stack .foot__rise { transform: translateY(36px); }
+.foot.is-risen .foot__rise,
+.foot.is-risen .foot__word--stack .foot__rise {
+  transform: none;
+  transition: transform 2200ms var(--ease-out);
+}
+
+/* Leaves are a touch quieter than the closing's vines: they are on the stone, not the stage. */
+.foot__growth .vine { opacity: .82; }
+
+/* ---------- Base line ---------- */
+
+.foot__base {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+  margin-top: clamp(8px, 1.2vw, 16px);
+}
+
+.foot__copy {
+  font-family: var(--font-mono);
+  font-size: .7rem;
+  letter-spacing: .02em;
+  color: var(--bone-faint);
+}
+
+.foot__up {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  font-family: var(--font-caps);
+  font-weight: 500;
+  font-size: var(--step--2);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--bone-dim);
+  transition: color var(--t-1) ease;
+}
+.foot__up:hover,
+.foot__up:focus-visible { color: var(--leaf-bright); }
+.foot__arrow {
+  width: 10px;
+  height: 15px;
+  margin-top: -2px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--t-2) var(--ease-out);
+}
+.foot__up:hover .foot__arrow,
+.foot__up:focus-visible .foot__arrow { transform: translateY(-3px); }
+
+.foot__last {
+  padding: clamp(36px, 4vw, 56px) var(--gutter) clamp(28px, 3vw, 40px);
+  font-family: var(--font-caps);
+  font-size: .6rem;
+  line-height: 1.4;
+  letter-spacing: var(--track-caps-wide);
+  text-transform: uppercase;
+  text-align: center;
+  color: rgba(138, 134, 118, .7);
+  padding-left: calc(var(--gutter) + var(--track-caps-wide));   /* offsets the trailing letter-space */
+}
+
+/* ---------- Tablet: 2 x 2 ---------- */
+
+@media (max-width: 1023px) {
+  .foot__cols {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-7) var(--space-6);
+  }
+}
+
+/* ---------- Phone ---------- */
+
+@media (max-width: 600px) {
+  .foot { --foot-row: 44px; }
+  .foot__cols { gap: var(--space-6) var(--space-5); }
+  .foot__brand { grid-column: 1 / -1; }
+  .foot__col:last-child { grid-column: 1 / -1; }
+  .foot__head { margin-bottom: 6px; }
+  .foot__link { display: inline-flex; align-items: center; min-height: 44px; padding-block: 0; background-position: 0 calc(50% + .8em); }
+  .foot__list li:has(.foot__link) { padding-block: 0; }
+  .foot__list--print li { padding-block: 6px; }
+  .foot__base { flex-wrap: wrap; }
+  .foot__dig { margin-top: 72px; }
+  .foot__word--line { display: none; }
+  .foot__word--stack { display: block; }
+}
+
+/* ---------- Reduced motion: risen and grown from the start ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .js .foot__rise,
+  .js .foot__word--stack .foot__rise { transform: none; }
+}

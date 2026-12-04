@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nothing buried here | Necromancer</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0B100E">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500&family=Cormorant+Garamond:ital,wght@0,500;1,500&family=JetBrains+Mono&display=swap">
+  <script>
+    /* Before first paint: mark JS on, and only stage the opening sequence when motion is welcome. */
+    document.documentElement.classList.add('js');
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('intro');
+  </script>
+  <!-- Everything is inline so this page works at whatever wrong address a host serves it from.
+       Values are copied from css/tokens.css; keep them in step if the tokens change. -->
+  <style>
+    :root {
+      --ink-0: #060907;
+      --ink-1: #0B100E;
+      --line-strong: rgba(244, 234, 215, .24);
+      --bone: #F4EAD7;
+      --bone-dim: #BEB6A4;
+      --bone-faint: #8A8676;
+      --leaf: #74AD80;
+      --leaf-bright: #9BDBA6;
+      --ember: #D8A65E;
+      --font-display: "Cormorant Garamond", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+      --font-caps: "Cinzel", "Trajan Pro", "Times New Roman", serif;
+      --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+      --step--2: clamp(.68rem, .66rem + .08vw, .72rem);
+      --step--1: clamp(.78rem, .76rem + .1vw, .84rem);
+      --step-4: clamp(2.45rem, 1.85rem + 2.65vw, 4rem);
+      --track-caps: .32em;
+      --ease-out: cubic-bezier(.16, 1, .3, 1);
+      --ease-in-out: cubic-bezier(.65, 0, .35, 1);
+      --draw: cubic-bezier(.42, .08, .3, 1);
+      color-scheme: dark;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { background: var(--ink-1); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      padding: clamp(16px, 3.6vh, 40px) clamp(16px, 4vw, 40px);
+      background: var(--ink-1);
+      color: var(--bone);
+      font-family: var(--font-display);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: clip;
+    }
+    /* The site's vignette and grain. */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background: radial-gradient(ellipse 130% 95% at 50% 45%, transparent 58%, rgba(2, 4, 3, .5) 100%);
+    }
+    .grain {
+      position: fixed;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      opacity: .06;
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>");
+      background-size: 240px 240px;
+    }
+
+    :focus-visible { outline: 2px solid var(--leaf-bright); outline-offset: 3px; }
+    :focus:not(:focus-visible) { outline: none; }
+
+    main {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 1000px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      --reserve: 330px;
+    }
+
+    /* ---------- Words ---------- */
+
+    .code {
+      display: inline-flex;
+      align-items: center;
+      gap: 1em;
+      margin: 0;
+      padding-left: var(--track-caps);
+      font-family: var(--font-caps);
+      font-weight: 400;
+      font-size: var(--step--2);
+      line-height: 1.4;
+      letter-spacing: var(--track-caps);
+      color: var(--leaf);
+    }
+    .code::before, .code::after { content: ""; width: 30px; height: 1px; background: currentColor; opacity: .6; }
+
+    h1 {
+      margin: clamp(10px, 2vh, 20px) 0 0;
+      font-weight: 500;
+      font-size: var(--step-4);
+      line-height: 1.02;
+      letter-spacing: -.012em;
+      color: var(--bone);
+      text-wrap: balance;
+      font-feature-settings: "kern", "liga", "onum";
+    }
+    h1 em { font-style: italic; font-weight: 500; letter-spacing: -.005em; }
+
+    .note {
+      min-height: 1.6em;
+      margin: clamp(8px, 1.6vh, 16px) 0 0;
+      font-family: var(--font-mono);
+      font-size: var(--step--1);
+      line-height: 1.6;
+      color: var(--bone-dim);
+      text-wrap: balance;
+      transition: opacity 180ms ease;
+    }
+    .note.is-swapping { opacity: 0; }
+
+    /* ---------- Scene ---------- */
+
+    .scene {
+      --depth: 124;          /* current depth of the hole, in drawing units (124 to 172) */
+      --sw: 1.5px;           /* main stroke; the script keeps it near 1.75 screen px */
+      position: relative;
+      width: min(100%, 960px, calc((100vh - var(--reserve)) * 1.6));
+      width: min(100%, 960px, calc((100svh - var(--reserve)) * 1.6));
+      min-width: min(100%, 280px);
+      aspect-ratio: 16 / 10;
+      margin-top: clamp(10px, 2.6vh, 30px);
+    }
+    .scene svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+    /* Line work: the same hand as the five drawings in the rite. */
+    .ln { fill: none; stroke: var(--bone); stroke-width: var(--sw); stroke-linecap: round; stroke-linejoin: round; }
+    .ln--dim { stroke-opacity: .5; }
+    .ln--faint { stroke-opacity: .28; }
+    .ln--strata { stroke-opacity: .2; }
+    .ln--grit { stroke-opacity: .5; stroke-width: calc(var(--sw) * 1.1); }
+    .fl { fill: var(--ink-1); }
+    .dot { fill: var(--bone); }
+    .clod-fill { fill: var(--bone-dim); }
+    .leaf__blade { fill: var(--leaf); }
+    .leaf__rib { fill: none; stroke: var(--ink-1); stroke-width: .9; stroke-linecap: round; stroke-opacity: .55; }
+    .ghost {
+      fill: none;
+      stroke: var(--bone);
+      stroke-opacity: .72;
+      stroke-width: var(--sw);
+      stroke-linecap: round;
+      stroke-dasharray: calc(var(--sw) * 2.6) calc(var(--sw) * 2.4);
+    }
+    .pit-dark { fill: var(--ink-0); }
+    .flame { fill: var(--ember); }
+    .flame-core { fill: var(--bone); opacity: .85; }
+    .ff-core { fill: var(--leaf-bright); }
+
+    /* The hole: three parts follow one number. */
+    .pit-dark { transform: scaleY(calc(var(--depth) / 172)); }
+    .wall { stroke-dasharray: 172 400; stroke-dashoffset: calc((172 - var(--depth)) * 1px); }
+    .floor { transform: translateY(calc(var(--depth) * 1px)); }
+    .pit-dark, .floor { transition: transform var(--dd, 1.3s) var(--ease-in-out) var(--td, 1.05s); }
+    .wall { transition: stroke-dashoffset var(--dd, 1.3s) var(--ease-in-out) var(--td, 1.05s); }
+    .scene.is-settled { --dd: .62s; --td: .2s; }
+
+    /* ---------- Opening sequence (only staged when motion is welcome) ---------- */
+
+    .draw { stroke-dasharray: 1 2; stroke-dashoffset: 0; transition: stroke-dashoffset 900ms var(--draw) var(--t, 0s), opacity 0s linear var(--t, 0s); }
+    .fade { transition: opacity 800ms ease var(--t, 0s); }
+    .pop { transition: opacity 500ms ease var(--t, 0s), transform 900ms var(--ease-out) var(--t, 0s); }
+    .swell { transition: opacity 1000ms ease var(--t, 0s), transform 1400ms var(--ease-out) var(--t, 0s); }
+
+    .intro .scene:not(.is-go) { --depth: 0; }
+    .intro .scene:not(.is-go) .draw { stroke-dashoffset: 1; opacity: 0; transition: none; }
+    .intro .scene:not(.is-go) .fade { opacity: 0; transition: none; }
+    .intro .scene:not(.is-go) .pop { opacity: 0; transform: scale(.3); transition: none; }
+    .intro .scene:not(.is-go) .swell { opacity: 0; transform: scale(.45); transition: none; }
+    .intro .scene:not(.is-go) .pit { opacity: 0; }
+    .pit { transition: opacity 200ms ease 1.05s; }
+
+    /* The spade: bites twice on arrival, once per press. */
+    .spade-lift { transition: transform 420ms var(--ease-out); }
+    .dig:hover ~ svg .spade-lift,
+    .dig:focus-visible ~ svg .spade-lift { transform: translateY(-5px); }
+
+    @keyframes bite {
+      0%   { transform: none; }
+      34%  { transform: translate(-3px, -22px) rotate(-5deg); animation-timing-function: cubic-bezier(.55, 0, .9, .45); }
+      58%  { transform: translate(0, 3px) rotate(1deg); animation-timing-function: var(--ease-out); }
+      100% { transform: none; }
+    }
+    @keyframes bite-again {
+      0%   { transform: none; }
+      34%  { transform: translate(-3px, -22px) rotate(-5deg); animation-timing-function: cubic-bezier(.55, 0, .9, .45); }
+      58%  { transform: translate(0, 3px) rotate(1deg); animation-timing-function: var(--ease-out); }
+      100% { transform: none; }
+    }
+    @keyframes fly {
+      0%   { opacity: 0; transform: translate(0, 0) rotate(0deg); animation-timing-function: cubic-bezier(.25, .6, .45, 1); }
+      8%   { opacity: 1; }
+      44%  { transform: translate(calc(var(--dx) * .5px), calc(var(--h) * -1px)) rotate(calc(var(--r) * .5deg)); animation-timing-function: cubic-bezier(.55, 0, .85, .5); }
+      78%  { opacity: 1; transform: translate(calc(var(--dx) * 1px), calc(var(--dy) * 1px)) rotate(calc(var(--r) * 1deg)); }
+      100% { opacity: 0; transform: translate(calc(var(--dx) * 1px), calc(var(--dy) * 1px)) rotate(calc(var(--r) * 1deg)); }
+    }
+    @keyframes fly-again {
+      0%   { opacity: 0; transform: translate(0, 0) rotate(0deg); animation-timing-function: cubic-bezier(.25, .6, .45, 1); }
+      8%   { opacity: 1; }
+      44%  { transform: translate(calc(var(--dx) * .5px), calc(var(--h) * -1px)) rotate(calc(var(--r) * .5deg)); animation-timing-function: cubic-bezier(.55, 0, .85, .5); }
+      78%  { opacity: 1; transform: translate(calc(var(--dx) * 1px), calc(var(--dy) * 1px)) rotate(calc(var(--r) * 1deg)); }
+      100% { opacity: 0; transform: translate(calc(var(--dx) * 1px), calc(var(--dy) * 1px)) rotate(calc(var(--r) * 1deg)); }
+    }
+    .clod { opacity: 0; }
+
+    /* ---------- The quiet loop ---------- */
+
+    @keyframes flicker {
+      0%, 100% { opacity: 1;   transform: scale(1, 1); }
+      18%      { opacity: .86; transform: scale(.97, 1.04); }
+      31%      { opacity: 1;   transform: scale(1.02, .97); }
+      56%      { opacity: .9;  transform: scale(.98, 1.02); }
+      74%      { opacity: .97; transform: scale(1.01, .99); }
+    }
+    @keyframes breathe {
+      0%, 100% { opacity: 1; }
+      22%      { opacity: .84; }
+      47%      { opacity: .96; }
+      70%      { opacity: .88; }
+    }
+    @keyframes drift {
+      0%, 100% { transform: translate(0, 0); }
+      25%      { transform: translate(calc(var(--fx) * 1px), calc(var(--fy) * -.6px)); }
+      50%      { transform: translate(calc(var(--fx) * .35px), calc(var(--fy) * 1px)); }
+      75%      { transform: translate(calc(var(--fx) * -.6px), calc(var(--fy) * .3px)); }
+    }
+    @keyframes twinkle {
+      0%, 100% { opacity: .25; }
+      40%      { opacity: 1; }
+      60%      { opacity: .8; }
+    }
+    @keyframes sway {
+      0%   { transform: rotate(-3deg); }
+      100% { transform: rotate(3.5deg); }
+    }
+    @keyframes crumb {
+      0%, 82% { opacity: 0; transform: translate(0, 0); }
+      84%     { opacity: 1; transform: translate(0, 0); animation-timing-function: ease-in-out; }
+      88%     { opacity: 1; transform: translate(calc(var(--cx) * 1px), 1px); animation-timing-function: cubic-bezier(.5, 0, .95, .6); }
+      95%     { opacity: 1; transform: translate(calc(var(--cx) * 1.1px), calc(var(--depth) * 1px - 3px)); }
+      98%, 100% { opacity: 0; transform: translate(calc(var(--cx) * 1.1px), calc(var(--depth) * 1px - 3px)); }
+    }
+    .crumb { opacity: 0; }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .scene.is-go .spade-bite { animation: bite 500ms var(--ease-in-out) 1s 2; }
+      .scene.is-go .clods-a .clod { animation: fly 850ms linear calc(1.24s + var(--dl, 0s)) both; }
+      .scene.is-go .clods-b .clod { animation: fly 850ms linear calc(1.74s + var(--dl, 0s)) both; }
+      .scene.is-digging .spade-bite { animation: bite-again 520ms var(--ease-in-out) both; }
+      .scene.is-throwing .clods-a .clod { animation: fly-again 850ms linear calc(.25s + var(--dl, 0s)) both; }
+
+      .scene.is-settled .flame-flick { animation: flicker 3.4s ease-in-out infinite; }
+      .scene.is-settled .glow-breathe { animation: breathe 5.3s ease-in-out infinite; }
+      .scene.is-settled .ff-drift { animation: drift var(--fd, 15s) ease-in-out infinite; }
+      .scene.is-settled .ff-glow { animation: twinkle var(--ft, 3.2s) ease-in-out var(--fdl, 0s) infinite; }
+      .scene.is-settled .sprout-sway { animation: sway 3.6s ease-in-out infinite alternate; }
+      .scene.is-settled .crumb { animation: crumb var(--cd, 11s) linear var(--cdl, 0s) infinite; }
+    }
+
+    /* Spade button: sits exactly over the drawn spade. */
+    .dig {
+      position: absolute;
+      z-index: 1;
+      left: 60.2%;
+      top: 5.5%;
+      width: 12.5%;
+      height: 34%;
+      min-width: 44px;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 3px;
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .dig:focus-visible { outline-offset: 2px; }
+    .dig__hint {
+      position: absolute;
+      left: 68%;
+      top: 0;
+      font-family: var(--font-mono);
+      font-size: var(--step--2);
+      line-height: 1.4;
+      letter-spacing: .04em;
+      white-space: nowrap;
+      color: var(--bone-faint);
+      transition: opacity 800ms ease 3s;
+    }
+    .dig:hover .dig__hint, .dig:focus-visible .dig__hint { color: var(--leaf-bright); }
+    .intro .scene:not(.is-go) .dig__hint { opacity: 0; transition: none; }
+
+    /* ---------- Ways out ---------- */
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 12px 32px;
+      margin-top: clamp(12px, 2.8vh, 32px);
+    }
+    .btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 48px;
+      padding: 0 calc(1.7em - .26em) 0 1.7em;
+      font-family: var(--font-caps);
+      font-weight: 500;
+      font-size: .74rem;
+      line-height: 1;
+      letter-spacing: .26em;
+      text-transform: uppercase;
+      text-decoration: none;
+      white-space: nowrap;
+      color: var(--ink-1);
+      background: var(--leaf);
+      border: 1px solid var(--leaf);
+      border-radius: 2px;
+      transition: background-color 160ms ease, border-color 160ms ease, box-shadow 420ms var(--ease-out);
+    }
+    .btn:hover {
+      background: var(--leaf-bright);
+      border-color: var(--leaf-bright);
+      box-shadow: 0 0 0 5px rgba(116, 173, 128, .12), 0 10px 40px -12px rgba(155, 219, 166, .45);
+    }
+    .btn:active { transform: translateY(1px); }
+    .ghost-link {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      min-height: 40px;
+      font-family: var(--font-mono);
+      font-size: var(--step--1);
+      color: var(--bone-dim);
+      text-decoration: none;
+    }
+    .ghost-link::before, .ghost-link::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 8px;
+      height: 1px;
+    }
+    .ghost-link::before { background: var(--line-strong); }
+    .ghost-link::after { background: var(--leaf-bright); transform: scaleX(0); transform-origin: left center; transition: transform 420ms var(--ease-out); }
+    .ghost-link:hover, .ghost-link:focus-visible { color: var(--leaf-bright); }
+    .ghost-link:hover::after, .ghost-link:focus-visible::after { transform: scaleX(1); }
+
+    @media (max-width: 720px) {
+      main { --reserve: 410px; }
+    }
+    @media (max-width: 480px) {
+      /* On phones the drawing runs edge to edge; its outer margins are only sky and soil. */
+      .scene { width: calc(100% + 2 * clamp(16px, 4vw, 40px)); }
+      .actions { flex-direction: column; gap: 6px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .note, .spade-lift, .pit, .pit-dark, .floor, .wall, .ghost-link::after, .btn { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+  <main>
+    <p class="code">404</p>
+    <h1>Nothing is buried here&nbsp;— <em>for once</em>.</h1>
+    <p class="note" id="note" aria-live="polite">We dug exactly where you pointed — there was only dirt</p>
+
+    <div class="scene" id="scene">
+      <button class="dig" id="dig" type="button" aria-label="Dig again"><span class="dig__hint" aria-hidden="true">dig again</span></button>
+
+      <svg viewBox="0 0 640 400" aria-hidden="true" focusable="false">
+        <defs>
+          <radialGradient id="lamplight" cx="50%" cy="50%" r="50%">
+            <stop offset="0" stop-color="#D8A65E" stop-opacity=".26"/>
+            <stop offset=".38" stop-color="#D8A65E" stop-opacity=".09"/>
+            <stop offset="1" stop-color="#D8A65E" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="fflight" cx="50%" cy="50%" r="50%">
+            <stop offset="0" stop-color="#9BDBA6" stop-opacity=".45"/>
+            <stop offset="1" stop-color="#9BDBA6" stop-opacity="0"/>
+          </radialGradient>
+          <path id="clod" d="M-3.2 -.8C-3.4 -2.8 -.4 -3.8 1.8 -2.9C3.8 -2 4 .6 2.6 2C1.2 3.2 -1.6 3.2 -2.7 1.9C-3.1 1.3 -3.2 .3 -3.2 -.8Z"/>
+          <path id="bone-outline" d="M-15.62 -5.15H15.62A7.84 7.84 0 1 1 27.34 0A7.84 7.84 0 1 1 15.62 5.15H-15.62A7.84 7.84 0 1 1 -27.34 0A7.84 7.84 0 1 1 -15.62 -5.15Z"/>
+        </defs>
+
+        <!-- Sky -->
+        <g class="fade" style="--t:.2s">
+          <circle class="dot" cx="44" cy="46" r=".9" opacity=".35"/>
+          <circle class="dot" cx="128" cy="22" r=".8" opacity=".3"/>
+          <circle class="dot" cx="246" cy="78" r=".9" opacity=".3"/>
+          <circle class="dot" cx="352" cy="26" r=".8" opacity=".35"/>
+          <circle class="dot" cx="508" cy="44" r=".8" opacity=".3"/>
+          <circle class="dot" cx="618" cy="96" r=".9" opacity=".3"/>
+          <g transform="translate(572 54) rotate(-18)">
+            <path class="dot" opacity=".8" d="M4 -14.46A15 15 0 1 0 4 14.46A14.6 14.6 0 0 1 4 -14.46Z"/>
+          </g>
+        </g>
+
+        <!-- Lamplight, behind everything -->
+        <g transform="translate(196 158)">
+          <g class="swell" style="--t:1.9s">
+            <circle class="glow-breathe" r="112" fill="url(#lamplight)"/>
+          </g>
+        </g>
+
+        <!-- Soil: grit, broken strata, a couple of stones, roots -->
+        <g class="fade" style="--t:.6s">
+          <path class="ln ln--grit" d="M58 198h1.5M96 214h1.5M150 204h1.5M214 222h1.5M70 248h1.5M128 262h1.5M196 254h1.5M232 290h1.5M48 302h1.5M104 318h1.5M170 306h1.5M214 342h1.5M66 362h1.5M140 374h1.5M200 388h1.5M236 366h1.5M92 390h1.5"/>
+          <path class="ln ln--grit" d="M392 206h1.5M446 198h1.5M512 216h1.5M574 200h1.5M420 248h1.5M486 240h1.5M552 258h1.5M600 234h1.5M398 294h1.5M466 302h1.5M530 288h1.5M588 314h1.5M430 344h1.5M500 358h1.5M566 350h1.5M410 382h1.5M470 392h1.5M540 386h1.5"/>
+          <path class="ln ln--strata" d="M48 238h10M70 238.4h22M112 237.8h6M150 238.2h18M204 237.8h12M392 238h16M430 238.4h6M470 237.8h24M520 238.2h8M560 237.8h20M596 238h6"/>
+          <path class="ln ln--strata" d="M70 324h16M120 324.4h28M200 323.8h10M400 324h22M452 324.4h8M500 323.8h30M562 324.2h12"/>
+          <path class="ln ln--dim" d="M118 293C122 287.6 133 286.8 137.4 291.6C140.4 295 137 299 128.6 299C120.6 299 115.6 296.8 118 293Z"/>
+          <path class="ln ln--dim" d="M546 271C549.2 267 557.6 266.4 561 270C563.4 272.8 560.6 276 554 276C547.6 276 544.2 273.8 546 271Z"/>
+          <path class="ln ln--faint" d="M96 178C98 190 92 200 95 212C97 220 93 228 96 236M95 207C100 211 104 214 108 220"/>
+          <path class="ln ln--faint" d="M521 160C522 170 519.6 180 521.6 192C522.8 200 526.6 206 524.6 214M521.8 189C516.8 195 514.6 200 510.6 203"/>
+        </g>
+
+        <!-- The hole: darkness, walls, and a floor that moves down with every dig -->
+        <g class="pit">
+          <g transform="translate(252 176)">
+            <rect class="pit-dark" x="0" y="0" width="116" height="172"/>
+          </g>
+          <path class="ln wall" pathLength="172" d="M252 176V348"/>
+          <path class="ln wall" pathLength="172" d="M368 176V348"/>
+          <g class="floor">
+            <path class="ln" d="M252 176C272 177.4 290 174.8 310 176S350 177.2 368 176"/>
+            <path class="ln ln--grit" d="M264 171h1.5M352 172.5h1.5M286 172h1.5"/>
+            <g transform="translate(311 157.5) rotate(-4)">
+              <g class="pop" style="--t:2.45s">
+                <use href="#bone-outline" class="ghost"/>
+              </g>
+            </g>
+          </g>
+        </g>
+
+        <!-- Ground -->
+        <path class="ln draw" pathLength="1" style="--t:0s" d="M36 176H252"/>
+        <path class="ln draw" pathLength="1" style="--t:.32s" d="M368 176H604"/>
+        <g class="fade" style="--t:.7s">
+          <path class="ln ln--dim" d="M70 176L67.6 170.4M72.4 176L73 169.2M75 176L78 171.2"/>
+          <path class="ln ln--dim" d="M146 176L143.8 171.4M148.2 176L149 170.6"/>
+          <path class="ln ln--dim" d="M584 176L581.6 170.8M586.4 176L587.2 169.6M589 176L592 171.6"/>
+        </g>
+
+        <!-- Spade, standing in the heap (drawn before the heap so the heap hides the blade tip) -->
+        <g transform="translate(439 156) rotate(-12)">
+          <g class="spade-lift">
+            <g class="spade-bite">
+              <path class="ln draw" pathLength="1" style="--t:.62s" d="M-14.5 -127H14.5"/>
+              <path class="ln draw" pathLength="1" style="--t:.62s" d="M0 -127V-70"/>
+              <path class="ln fl draw" pathLength="1" style="--t:.74s" d="M-4.2 -60.5L-3 -70H3L4.2 -60.5"/>
+              <path class="ln fl draw" pathLength="1" style="--t:.8s" d="M-19 -60H19V-33C19 -17 9.6 -7 0 0C-9.6 -7 -19 -17 -19 -33Z"/>
+              <path class="ln ln--dim draw" pathLength="1" style="--t:1s" d="M-12.6 -53.6V-40"/>
+            </g>
+          </g>
+        </g>
+
+        <!-- Heap -->
+        <path class="ln fl draw" pathLength="1" style="--t:.45s" d="M382 176C394 170.4 404 162 414 153.4C416.6 150.6 420.4 150.8 422.6 147.6C432 138.6 444 132 458 129.2C466 127.6 472.4 128.4 477.4 129.8C481 128.6 485 130.4 486.4 133.4C500 140.6 512 149.6 526 158.4C540 167 554 172.6 572 176"/>
+        <g class="fade" style="--t:1s">
+          <path class="ln ln--dim" d="M408 168C422 157 436 148.6 452 145.6C468 142.8 484 149 500 159"/>
+          <path class="ln ln--faint" d="M438 171C450 165 462 161.6 474 162.4C486 163.4 496 167 506 171.6"/>
+          <path class="ln ln--grit" d="M424 160h1.5M470 150h1.5M492 165h1.5M540 171h1.5M456 168h1.5"/>
+        </g>
+
+        <!-- Sprout on the heap -->
+        <g transform="translate(521 155.4)">
+          <g class="pop" style="--t:2.6s">
+            <g class="sprout-sway">
+              <path class="ln" d="M0 1C0 -5 -.5 -10 0 -15.6"/>
+              <g transform="scale(.62) translate(-32 -51)">
+                <path class="leaf__blade" d="M31.9 29.6C30.4 22.8 25 19 17.4 19.8 18.4 26.8 24.2 30.4 31.9 29.6Z"/>
+                <path class="leaf__rib" d="M30.6 28.6C27.6 25.8 24 23.6 20.2 21.8"/>
+                <path class="leaf__blade" d="M32.1 25.6C33.1 18.2 38.4 13.6 46.6 14.1 45.8 21.9 40 26.2 32.1 25.6Z"/>
+                <path class="leaf__rib" d="M33.4 24.4C36.6 21.6 40.2 18.8 44 16.8"/>
+              </g>
+            </g>
+          </g>
+        </g>
+
+        <!-- Lantern on the ground -->
+        <g class="lantern">
+          <path class="ln fl draw" pathLength="1" style="--t:.3s" d="M184 176V171H208V176"/>
+          <path class="ln draw" pathLength="1" style="--t:.38s" d="M186.6 171L188 148.4M205.4 171L204 148.4"/>
+          <path class="ln ln--dim draw" pathLength="1" style="--t:.5s" d="M192.4 171L192.9 148.4M199.6 171L199.1 148.4"/>
+          <g transform="translate(196 167)">
+            <g class="pop" style="--t:.95s">
+              <g class="flame-flick">
+                <path class="flame" d="M0 -16C2.7 -12 4.5 -8.6 4.5 -5.2A4.5 4.5 0 0 1 -4.5 -5.2C-4.5 -8.6 -2.7 -12 0 -16Z"/>
+                <ellipse class="flame-core" cx="0" cy="-4.6" rx="1.5" ry="2.3"/>
+              </g>
+            </g>
+          </g>
+          <path class="ln fl draw" pathLength="1" style="--t:.44s" d="M185 148.4H207L201.6 140.4H190.4Z"/>
+          <path class="ln draw" pathLength="1" style="--t:.56s" d="M193 140.4V137.4H199V140.4"/>
+          <path class="ln ln--dim draw" pathLength="1" style="--t:.62s" d="M191.4 140C189.6 128.6 202.4 128.6 200.6 140"/>
+        </g>
+
+        <!-- Clods thrown out of the hole (two throws on arrival, one per dig) -->
+        <g transform="translate(310 182)">
+          <g class="clods-a">
+            <g class="clod" style="--dx:104;--dy:-37;--h:74;--r:160"><use href="#clod" class="clod-fill"/></g>
+            <g class="clod" style="--dx:150;--dy:-56;--h:92;--r:-220;--dl:.04s"><use href="#clod" class="clod-fill" transform="scale(.8)"/></g>
+            <g class="clod" style="--dx:198;--dy:-38;--h:66;--r:260;--dl:.08s"><use href="#clod" class="clod-fill" transform="scale(.7)"/></g>
+            <g class="clod" style="--dx:-72;--dy:-8;--h:48;--r:-140;--dl:.02s"><use href="#clod" class="clod-fill" transform="scale(.75)"/></g>
+          </g>
+          <g class="clods-b">
+            <g class="clod" style="--dx:126;--dy:-48;--h:84;--r:-180"><use href="#clod" class="clod-fill" transform="scale(.9)"/></g>
+            <g class="clod" style="--dx:172;--dy:-52;--h:98;--r:200;--dl:.05s"><use href="#clod" class="clod-fill" transform="scale(.7)"/></g>
+            <g class="clod" style="--dx:-56;--dy:-8;--h:40;--r:120;--dl:.03s"><use href="#clod" class="clod-fill" transform="scale(.8)"/></g>
+            <g class="clod" style="--dx:228;--dy:-24;--h:58;--r:-240;--dl:.09s"><use href="#clod" class="clod-fill" transform="scale(.65)"/></g>
+          </g>
+        </g>
+
+        <!-- A crumb now and then, rolling off the lip and down the hole -->
+        <g transform="translate(246.4 174.4)">
+          <g class="crumb" style="--cx:9;--cd:12s;--cdl:2s"><use href="#clod" class="clod-fill" transform="scale(.42)"/></g>
+        </g>
+        <g transform="translate(374 174.4)">
+          <g class="crumb" style="--cx:-9.6;--cd:17s;--cdl:9s"><use href="#clod" class="clod-fill" transform="scale(.38)"/></g>
+        </g>
+
+        <!-- Fireflies -->
+        <g class="fade" style="--t:2.7s">
+          <g transform="translate(108 112)"><g class="ff-drift" style="--fx:14;--fy:9;--fd:16s"><g class="ff-glow" style="--ft:3.4s"><circle r="7" fill="url(#fflight)"/><circle class="ff-core" r="1.7"/></g></g></g>
+          <g transform="translate(286 66)"><g class="ff-drift" style="--fx:-12;--fy:10;--fd:19s"><g class="ff-glow" style="--ft:4.1s;--fdl:1.2s"><circle r="6" fill="url(#fflight)"/><circle class="ff-core" r="1.5"/></g></g></g>
+          <g transform="translate(336 136)"><g class="ff-drift" style="--fx:10;--fy:-8;--fd:14s"><g class="ff-glow" style="--ft:2.9s;--fdl:.6s"><circle r="7" fill="url(#fflight)"/><circle class="ff-core" r="1.7"/></g></g></g>
+          <g transform="translate(596 140)"><g class="ff-drift" style="--fx:-13;--fy:-9;--fd:17s"><g class="ff-glow" style="--ft:3.7s;--fdl:2s"><circle r="6" fill="url(#fflight)"/><circle class="ff-core" r="1.5"/></g></g></g>
+          <g transform="translate(40 150)"><g class="ff-drift" style="--fx:11;--fy:-7;--fd:21s"><g class="ff-glow" style="--ft:4.6s;--fdl:.3s"><circle r="5" fill="url(#fflight)"/><circle class="ff-core" r="1.3"/></g></g></g>
+        </g>
+      </svg>
+    </div>
+
+    <div class="actions">
+      <a class="btn" id="home" href="/">Back to the surface</a>
+      <a class="ghost-link" id="search" href="/#summon">Or search for something that exists</a>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var local = location.protocol === 'file:';
+      if (local) {
+        document.getElementById('home').setAttribute('href', 'index.html');
+        document.getElementById('search').setAttribute('href', 'index.html#summon');
+      }
+
+      var scene = document.getElementById('scene');
+      var svg = scene.querySelector('svg');
+      var note = document.getElementById('note');
+      var dig = document.getElementById('dig');
+      var still = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+      /* Keep line weight close to the site's drawings at any size: about 1.75 screen px. */
+      function weigh() {
+        var w = svg.getBoundingClientRect().width || 640;
+        var px = w < 480 ? 1.55 : 1.75;
+        scene.style.setProperty('--sw', (px * 640 / w).toFixed(3) + 'px');
+      }
+      weigh();
+      if ('ResizeObserver' in window) new ResizeObserver(weigh).observe(scene);
+      else window.addEventListener('resize', weigh);
+
+      function restart(cls) {
+        scene.classList.remove(cls);
+        void scene.getBoundingClientRect();
+        scene.classList.add(cls);
+      }
+
+      if (document.documentElement.classList.contains('intro')) {
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () {
+            scene.classList.add('is-go');
+            setTimeout(function () { scene.classList.add('is-settled'); }, 3300);
+          });
+        });
+      } else {
+        scene.classList.add('is-go', 'is-settled');
+      }
+
+      var notes = [
+        'We dug exactly where you pointed — there was only dirt',
+        'Still dirt',
+        'It is dirt all the way down',
+        'That was the last of the dirt — now it is just a hole',
+        'You can stop digging now'
+      ];
+      var digs = 0;
+      var DEPTHS = [124, 140, 156, 172];
+
+      dig.addEventListener('click', function () {
+        digs += 1;
+        var moving = !still.matches;
+        var text = notes[Math.min(digs, notes.length - 1)];
+
+        if (moving) {
+          scene.classList.add('is-settled');
+          restart('is-digging');
+          /* The last of the dirt goes on the third dig; after that the spade comes up empty. */
+          if (digs <= 3) restart('is-throwing');
+        }
+        if (digs <= 3) scene.style.setProperty('--depth', DEPTHS[digs]);
+
+        if (note.textContent === text) return;
+        if (moving) {
+          note.classList.add('is-swapping');
+          setTimeout(function () {
+            note.textContent = text;
+            note.classList.remove('is-swapping');
+          }, 180);
+        } else {
+          note.textContent = text;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

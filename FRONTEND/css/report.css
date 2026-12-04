@@ -1,0 +1,403 @@
+/* ==========================================================================
+   Exhumation report (drawer content, rendered by js/report.js)
+   One column, hairlines between parts, the lifeline as its centrepiece.
+   ========================================================================== */
+
+.exh {
+  --exh-accent: var(--leaf);
+  position: relative;
+  max-width: 36rem;
+}
+.exh[data-state="finished"] { --exh-accent: var(--bone); }
+.exh[data-state="unexamined"] { --exh-accent: var(--bone-faint); }
+
+/* ---------- Header ---------- */
+
+.exh__head {
+  position: relative;
+  padding-right: 52px;
+}
+.exh__vine {
+  position: absolute;
+  top: -10px;
+  right: -12px;
+  height: min(210px, calc(100% + 6px));
+  pointer-events: none;
+  opacity: .9;
+}
+.exh__vine .vine { height: 100%; width: auto; }
+
+.exh__stamp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
+.exh__domain {
+  font-family: var(--font-caps);
+  font-size: .6rem;
+  font-weight: 500;
+  letter-spacing: .3em;
+  text-transform: uppercase;
+  color: var(--bone-faint);
+}
+
+.exh__name {
+  margin-top: var(--space-6);
+  font-family: var(--font-mono);
+  font-size: clamp(1.1rem, 1rem + .5vw, 1.4rem);
+  font-weight: 500;
+  line-height: 1.32;
+  letter-spacing: -.01em;
+  color: var(--bone);
+  overflow-wrap: anywhere;
+}
+.exh__owner { font-weight: 400; color: var(--bone-faint); }
+
+.exh__epitaph {
+  margin-top: var(--space-4);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 500;
+  font-size: clamp(1.9rem, 1.45rem + 1.3vw, 2.5rem);
+  line-height: 1.08;
+  letter-spacing: -.005em;
+  color: var(--bone);
+  text-wrap: balance;
+}
+.exh__desc {
+  max-width: 54ch;
+  margin-top: var(--space-5);
+  font-size: var(--step-0);
+  line-height: 1.6;
+  color: var(--bone-dim);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Parts ---------- */
+
+.exh__part {
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--line);
+}
+.exh__label {
+  margin-bottom: var(--space-5);
+  font-family: var(--font-caps);
+  font-size: .62rem;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: .32em;
+  text-transform: uppercase;
+  color: var(--leaf);
+}
+.exh__none {
+  font-family: var(--font-mono);
+  font-size: .78rem;
+  color: var(--bone-faint);
+}
+
+/* ---------- Lifeline ---------- */
+
+.life {
+  --life-c: var(--leaf);            /* the living line */
+  --lived-c: var(--leaf);           /* born -> last touched */
+  position: relative;
+  padding: 50px 10px 52px;
+}
+.life.has-down2 { padding-bottom: 94px; }
+.life[data-state="finished"] { --life-c: var(--bone-dim); --lived-c: var(--bone-dim); }
+.life.is-dormant { --lived-c: rgba(190, 182, 164, .7); }
+.life[data-state="unexamined"].is-dormant { --lived-c: rgba(138, 134, 118, .8); }
+
+.life__track {
+  position: relative;
+  height: 1px;
+}
+
+/* Year ticks: a faint ruler under the line. */
+.life__ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.life__tick {
+  position: absolute;
+  top: 5px;
+  width: 1px;
+  height: 4px;
+  background: rgba(244, 234, 215, .16);
+}
+
+.life__seg {
+  position: absolute;
+  top: -.5px;
+  height: 2px;
+  transform-origin: left center;
+}
+.life__seg--lived { background: var(--lived-c); height: 1.5px; top: -.25px; }
+.life.is-living .life__seg--rest { background: var(--life-c); height: 1.5px; top: -.25px; }
+/* Dormant stretch: a long ember dash, unmistakably not the living line. */
+.life.is-dormant .life__seg--rest {
+  top: -.5px;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--ember) 0 7px, transparent 7px 13px);
+  opacity: .92;
+}
+
+/* Diamonds. */
+.life__mark {
+  position: absolute;
+  top: 0;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  background: var(--ink-1);
+  border: 1px solid var(--bone-dim);
+  transform: rotate(45deg);
+}
+.life__mark--born { border-color: var(--lived-c); }
+.life__mark--touched { background: var(--bone); border-color: var(--bone); }
+.life.is-living .life__mark--touched { background: var(--life-c); border-color: var(--life-c); }
+.life__mark--today { border-color: var(--bone-faint); border-style: dashed; }
+
+/* A small leaf at "today" while the repo is still tended. */
+.life__sprout {
+  position: absolute;
+  top: 0;
+  width: 16px;
+  height: 16px;
+  margin: -14px 0 0 -8px;
+  color: var(--leaf-bright);
+  filter: drop-shadow(0 0 6px rgba(155, 219, 166, .45));
+}
+.life__sprout svg { width: 100%; height: 100%; }
+.life[data-state="finished"] .life__sprout { color: var(--leaf); }
+
+/* Labels: placed by js/report.js into tiers above and below the line. */
+.life__label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  color: var(--bone-dim);
+  visibility: hidden;
+}
+.life.is-laid .life__label { visibility: visible; }
+.life__label[data-tier="up"]    { top: auto; bottom: 15px; }
+.life__label[data-tier="down"]  { top: 16px; }
+.life__label[data-tier="down2"] { top: 56px; }
+.life__k,
+.life__v { display: block; }
+.life__k {
+  font-size: .6rem;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--bone-faint);
+}
+.life__v { color: var(--bone); letter-spacing: .02em; }
+.life__caption {
+  padding-top: 2px;
+  font-size: .72rem;
+  letter-spacing: .04em;
+  color: var(--leaf);
+}
+.life.is-dormant .life__caption { color: var(--ember); }
+.life[data-state="finished"].is-living .life__caption { color: var(--bone-dim); }
+.life__caption[data-tier="up"] { bottom: 12px; }
+
+/* Drawing in: the line extends from birth to today; marks and labels follow it. */
+.life:not(.is-drawn) .life__seg { transform: scaleX(0); }
+.life:not(.is-drawn) .life__seg--rest { transform: scaleX(0); }
+.life:not(.is-drawn) .life__mark,
+.life:not(.is-drawn) .life__sprout,
+.life:not(.is-drawn) .life__label { opacity: 0; }
+.life__seg--lived { transition: transform 700ms cubic-bezier(.5, .1, .3, 1); }
+.life__seg--rest { transition: transform 800ms cubic-bezier(.3, .1, .3, 1) 560ms; }
+.life__mark,
+.life__sprout,
+.life__label {
+  transition: opacity 500ms ease calc(120ms + var(--d, 0) * 1100ms);
+}
+
+/* ---------- What the Archivist reads ---------- */
+
+.exh__readme {
+  position: relative;
+  margin: 0;
+  padding: 0 0 0 28px;
+}
+.exh__readme figcaption {
+  margin-bottom: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: .64rem;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--bone-faint);
+}
+.exh__readme blockquote {
+  position: relative;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.24rem;
+  font-weight: 500;
+  line-height: 1.48;
+  color: var(--bone-dim);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.exh__readme blockquote::before {
+  content: "\201C";
+  position: absolute;
+  left: -28px;
+  top: -.1em;
+  font-size: 2.4em;
+  line-height: 1;
+  color: var(--leaf);
+  opacity: .8;
+}
+
+.exh__facts {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, auto) minmax(0, 1fr);
+  margin: 0;
+}
+.exh__readme + .exh__facts { margin-top: var(--space-6); }
+.exh__fact { display: contents; }
+.exh__facts dt,
+.exh__facts dd {
+  margin: 0;
+  padding: 13px 0 12px;
+  border-top: 1px solid var(--line);
+}
+.exh__facts dt {
+  padding-right: var(--space-5);
+  padding-top: 15px;
+  font-family: var(--font-mono);
+  font-size: .64rem;
+  line-height: 1.5;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--bone-faint);
+}
+.exh__facts dd {
+  min-width: 0;
+  font-size: .95rem;
+  line-height: 1.5;
+  color: var(--bone);
+}
+.exh__mono { font-family: var(--font-mono); font-size: .84rem; }
+.exh__quiet { font-family: var(--font-mono); font-size: .84rem; color: var(--bone-dim); }
+.exh__lang { display: inline-flex; align-items: center; gap: .6em; font-family: var(--font-mono); font-size: .84rem; }
+
+.exh__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 1px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.exh__tag {
+  max-width: 100%;
+  padding: 2px 8px 3px;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: .7rem;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--bone-dim);
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+}
+
+.exh__stars {
+  font-family: var(--font-mono);
+  font-size: .76rem;
+  color: var(--bone-faint);
+}
+.exh__aside {
+  margin-left: .9em;
+  font-size: .8rem;
+  font-style: italic;
+  color: var(--bone-faint);
+}
+
+/* ---------- Verdict ---------- */
+
+.exh__verdict-line {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-family: var(--font-display);
+  font-size: var(--step-2);
+  font-weight: 500;
+  line-height: 1.15;
+  color: var(--bone);
+}
+.exh__verdict-glyph {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--exh-accent);
+  transform: translateY(1px);
+}
+.exh__verdict-glyph svg { width: 100%; height: 100%; }
+.exh[data-state="tended"] .exh__verdict-line { color: var(--leaf-bright); }
+.exh[data-state="finished"] .exh__verdict-glyph { color: var(--leaf); }
+.exh[data-state="unexamined"] .exh__verdict-line { font-style: italic; color: var(--bone-dim); }
+.exh[data-state="unexamined"] .exh__verdict { border-top-style: dashed; border-top-color: var(--line-strong); }
+.exh__verdict-note {
+  margin-top: var(--space-2);
+  padding-left: 27px;
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  color: var(--bone-faint);
+}
+
+/* ---------- Actions ---------- */
+
+.exh__nudge {
+  margin-top: var(--space-4);
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  color: var(--bone-faint);
+}
+
+.exh__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--line);
+}
+
+.exh--missing .exh__epitaph { margin-top: 0; }
+
+/* ---------- Mobile: full-screen sheet (shell from base.css) ---------- */
+
+@media (max-width: 720px) {
+  .exh__head { padding-right: 28px; }
+  .exh__vine { height: min(170px, calc(100% + 6px)); right: -14px; }
+  .exh__name { margin-top: var(--space-5); }
+  .exh__readme { padding-left: 20px; }
+  .exh__readme blockquote { font-size: 1.16rem; }
+  .exh__facts { grid-template-columns: 5.6rem minmax(0, 1fr); }
+  .exh__aside { display: block; margin: 2px 0 0; }
+  .exh__actions .btn { flex: 1 1 auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .life:not(.is-drawn) .life__seg { transform: none; }
+  .life:not(.is-drawn) .life__mark,
+  .life:not(.is-drawn) .life__sprout,
+  .life:not(.is-drawn) .life__label { opacity: 1; }
+}

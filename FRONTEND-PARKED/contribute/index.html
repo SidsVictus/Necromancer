@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<!--
+  PARKED PAGE: "The Dig" (contribute projects, mark them, earn medals).
+  It is not linked from the landing page yet and nothing on it is sent to a server.
+
+  When it moves into FRONTEND/ (for example as FRONTEND/contribute.html), change these paths:
+    ../../FRONTEND/css/tokens.css      ->  css/tokens.css
+    ../../FRONTEND/css/base.css        ->  css/base.css
+    contribute.css                     ->  css/contribute.css   (move the file)
+    ../../FRONTEND/assets/...          ->  assets/...
+    ../../FRONTEND/data/repos.js       ->  data/repos.js
+    ../../FRONTEND/js/core.js          ->  js/core.js
+    contribute.js                      ->  js/contribute.js     (move the file)
+    ../../FRONTEND/index.html          ->  index.html           (the two "Back to the site" links)
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Dig · Necromancer</title>
+  <meta name="description" content="Add overlooked GitHub projects to Necromancer’s pool and say what state they are in.">
+  <meta name="theme-color" content="#0B100E">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/png" href="../../FRONTEND/assets/favicon.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500&family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400;1,500&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+
+  <link rel="stylesheet" href="../../FRONTEND/css/tokens.css">
+  <link rel="stylesheet" href="../../FRONTEND/css/base.css">
+  <link rel="stylesheet" href="contribute.css">
+
+  <script>document.documentElement.classList.add('js');</script>
+
+  <script defer src="../../FRONTEND/data/repos.js"></script>
+  <script defer src="../../FRONTEND/js/core.js"></script>
+  <script defer src="contribute.js"></script>
+</head>
+<body class="dig-page">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar__inner">
+      <a class="brand topbar__back" href="../../FRONTEND/index.html">
+        <span class="brand__mark"><img src="../../FRONTEND/assets/logo-mark.webp" alt="" width="34" height="34"></span>
+        <span class="topbar__label">Back to the site</span>
+      </a>
+      <p class="topbar__tag">Preview — nothing here is sent anywhere yet</p>
+    </div>
+  </header>
+
+  <main id="main" class="dig">
+    <div class="wrap">
+
+      <header class="dig__head">
+        <div class="dig__head-text">
+          <p class="eyebrow reveal">The Dig</p>
+          <h1 class="display display--l dig__title reveal" style="--i:1">Bring out your <em>dead</em>.</h1>
+          <p class="lede dig__lede reveal" style="--i:2">Know a good project that nobody has heard of? Add it to the pool and tell us what state it is in. They are usually not dead, which is rather the point.</p>
+        </div>
+        <div class="dig__head-vine" aria-hidden="true"></div>
+      </header>
+
+      <div class="dig__layout">
+
+        <!-- The path: I and II on one stem. On narrow screens III (the cart) joins it. -->
+        <div class="path" data-path>
+          <div class="path__stem" aria-hidden="true"><span class="path__fill"></span></div>
+
+          <!-- I. Find it -->
+          <section class="step" id="find" data-step="1" aria-labelledby="find-title">
+            <div class="step__node" aria-hidden="true"><span class="step__num">I</span></div>
+            <div class="step__body">
+              <h2 class="step__title" id="find-title"><span class="step__numtext">I.</span> Find it</h2>
+              <p class="step__text">Paste a GitHub link, or type a name. One project at a time, as many times as you like.</p>
+
+              <div class="receipt" id="receipt" aria-live="polite" aria-atomic="true"></div>
+
+              <form class="find" id="find-form" novalidate>
+                <label class="sr-only" for="find-q">GitHub link or project name</label>
+                <div class="field find__field">
+                  <span class="field__sprout" aria-hidden="true"></span>
+                  <input class="field__input find__input" id="find-q" name="q" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="github.com/owner/project" aria-describedby="find-status">
+                </div>
+                <button class="btn find__go" type="submit">Find</button>
+              </form>
+
+              <div class="suggest" id="suggest">
+                <span class="suggest__label">Or take one we have not read yet</span>
+                <ul class="suggest__list" id="suggest-list"></ul>
+              </div>
+
+              <p class="status" id="find-status" aria-live="polite" aria-atomic="true"></p>
+
+              <div class="matches" id="matches" hidden></div>
+
+              <article class="specimen" id="specimen" hidden aria-labelledby="specimen-name"></article>
+            </div>
+          </section>
+
+          <!-- II. Mark it -->
+          <section class="step" id="mark" data-step="2" aria-labelledby="mark-title">
+            <div class="step__node" aria-hidden="true"><span class="step__num">II</span></div>
+            <div class="step__body">
+              <h2 class="step__title" id="mark-title"><span class="step__numtext">II.</span> Mark it</h2>
+              <p class="step__text">Read the README first, or at least skim it. Then pick the one that fits best.</p>
+              <p class="step__principle">We are not showing you what the AI thought. That would be cheating.</p>
+
+              <form class="mark" id="mark-form" novalidate>
+                <fieldset class="mark__set" id="mark-set" disabled>
+                  <legend class="sr-only">Mark it</legend>
+                  <p class="mark__locked" id="mark-locked">Find a project first, then mark it</p>
+
+                  <div class="labels" role="radiogroup" aria-label="What state is it in?">
+                    <div class="labels__group labels__group--keep" role="group" aria-labelledby="head-keep">
+                      <p class="labels__head" id="head-keep">Worth raising</p>
+                      <div class="labels__grid labels__grid--2">
+
+                        <label class="lcard" data-label="MAINTAINED">
+                          <input class="lcard__input" type="radio" name="label" value="MAINTAINED" aria-describedby="def-maintained">
+                          <span class="lcard__face">
+                            <span class="lcard__tick" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5.5 10.4l3 3 6-7"/></svg></span>
+                            <svg class="lcard__glyph" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+                              <path class="gl" pathLength="1" d="M6 49H58"/>
+                              <path class="gl gl--dim gl--grit" pathLength="1" d="M10 55h1M48 57h1M55 53h1"/>
+                              <g transform="translate(22 56) rotate(-12) scale(.85)"><g class="gl-bone"><rect x="-4.8" y="-1.15" width="9.6" height="2.3"/><circle cx="-5.2" cy="-1.5" r="1.75"/><circle cx="-5.2" cy="1.5" r="1.75"/><circle cx="5.2" cy="-1.5" r="1.75"/><circle cx="5.2" cy="1.5" r="1.75"/></g></g>
+                              <path class="gl" pathLength="1" d="M42 49C42 43.5 41.6 39.4 42 34"/>
+                              <g class="gl-leaf">
+                                <path class="gl-leaf__blade" d="M41.9 41C40.8 36 37 33.4 31.6 34 32.2 38.8 36.4 41.6 41.9 41Z"/>
+                                <path class="gl-leaf__blade" d="M42.1 37C42.8 31.8 46.6 28.6 52.2 29 51.6 34.4 47.6 37.4 42.1 37Z"/>
+                              </g>
+                              <g transform="rotate(16 19 22)">
+                                <path class="gl" pathLength="1" d="M10 17H27L25.4 29.5H11.6Z"/>
+                                <path class="gl" pathLength="1" d="M12.6 17C12.6 10.5 24.4 10.5 24.4 17"/>
+                                <path class="gl" pathLength="1" d="M26 25L34.6 18.4"/>
+                                <path class="gl" pathLength="1" d="M33.4 16.4L36.4 20.6"/>
+                              </g>
+                              <path class="gl gl--dim" pathLength="1" d="M36.6 28.2v1.8M39.4 25.8v1.8M37.6 32.4v1.8"/>
+                            </svg>
+                            <span class="lcard__text">
+                              <span class="stamp lcard__stamp" data-verdict="maintained">Alive</span>
+                              <span class="lcard__def" id="def-maintained">Someone still looks after it.</span>
+                              <span class="lcard__signs"><span class="lcard__look">Look for</span> Recent commits or releases, and questions get answered.</span>
+                            </span>
+                          </span>
+                        </label>
+
+                        <label class="lcard" data-label="COMPLETE">
+                          <input class="lcard__input" type="radio" name="label" value="COMPLETE" aria-describedby="def-complete">
+                          <span class="lcard__face">
+                            <span class="lcard__tick" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5.5 10.4l3 3 6-7"/></svg></span>
+                            <svg class="lcard__glyph" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+                              <path class="gl" pathLength="1" d="M12 52H52"/>
+                              <path class="gl gl--dim" pathLength="1" d="M17 56H47"/>
+                              <path class="gl" pathLength="1" d="M20 52V30C20 20.5 25.4 14.5 32 14.5S44 20.5 44 30V52"/>
+                              <path class="gl" pathLength="1" d="M32 14.5V12.6M29.6 10.8a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0-4.8 0"/>
+                              <path class="gl gl--dim" pathLength="1" d="M24.2 33C24.2 26.4 26.4 21.8 29.8 19.6"/>
+                              <g transform="translate(32 49.4) rotate(-6) scale(.82)"><g class="gl-bone"><rect x="-4.8" y="-1.15" width="9.6" height="2.3"/><circle cx="-5.2" cy="-1.5" r="1.75"/><circle cx="-5.2" cy="1.5" r="1.75"/><circle cx="5.2" cy="-1.5" r="1.75"/><circle cx="5.2" cy="1.5" r="1.75"/></g></g>
+                              <path class="gl" pathLength="1" d="M32 47.6C32 42.4 31.6 38.6 32 33.6"/>
+                              <g class="gl-leaf">
+                                <path class="gl-leaf__blade" d="M32.1 37C32.7 32.6 35.8 30 40.4 30.4 39.8 35 36.6 37.4 32.1 37Z"/>
+                                <path class="gl-leaf__blade" d="M31.9 41.4C31.2 37.8 28.6 35.8 25 36.2 25.5 39.8 28.2 41.8 31.9 41.4Z"/>
+                              </g>
+                            </svg>
+                            <span class="lcard__text">
+                              <span class="stamp lcard__stamp" data-verdict="complete">Finished</span>
+                              <span class="lcard__def" id="def-complete">It does its job and needs nothing more.</span>
+                              <span class="lcard__signs"><span class="lcard__look">Look for</span> A small, clear purpose that works as it is. Years of silence are fine.</span>
+                            </span>
+                          </span>
+                        </label>
+
+                      </div>
+                    </div>
+
+                    <div class="labels__group labels__group--gone" role="group" aria-labelledby="head-gone">
+                      <p class="labels__head" id="head-gone">Leave it buried</p>
+                      <div class="labels__grid labels__grid--3">
+
+                        <label class="lcard" data-label="ABANDONED">
+                          <input class="lcard__input" type="radio" name="label" value="ABANDONED" aria-describedby="def-abandoned">
+                          <span class="lcard__face">
+                            <span class="lcard__tick" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5.5 10.4l3 3 6-7"/></svg></span>
+                            <svg class="lcard__glyph" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+                              <path class="gl" pathLength="1" d="M6 52H58"/>
+                              <path class="gl" pathLength="1" d="M15 52V30C15 19.6 21.6 12.8 31 12"/>
+                              <path class="gl" pathLength="1" d="M23 52V30.4C23 24.6 26.2 20.8 31 20.2"/>
+                              <path class="gl" pathLength="1" d="M31 12V20.2"/>
+                              <path class="gl gl--dim" pathLength="1" d="M15 38H23M15 45H23M16.4 22.4L22.6 26.2"/>
+                              <path class="gl" pathLength="1" d="M39 52V44.5H43.5V41H49V52"/>
+                              <path class="gl gl--dim" pathLength="1" d="M39 48.4H49"/>
+                              <path class="gl" pathLength="1" d="M51.4 47.6L55.4 46.4L56.6 50.4L52.6 51.6Z"/>
+                              <path class="gl" pathLength="1" d="M30.6 49.2L33.8 47.4L35.6 50.6"/>
+                              <path class="gl gl--dim gl--grit" pathLength="1" d="M9 57h1M27 59h1M46 58h1"/>
+                            </svg>
+                            <span class="lcard__text">
+                              <span class="stamp lcard__stamp" data-verdict="abandoned">Abandoned</span>
+                              <span class="lcard__def" id="def-abandoned">Useful once, then left half-built.</span>
+                              <span class="lcard__signs"><span class="lcard__look">Look for</span> Unanswered issues, a broken install, or promises in the README that never arrived.</span>
+                            </span>
+                          </span>
+                        </label>
+
+                        <label class="lcard" data-label="DEAD">
+                          <input class="lcard__input" type="radio" name="label" value="DEAD" aria-describedby="def-dead">
+                          <span class="lcard__face">
+                            <span class="lcard__tick" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5.5 10.4l3 3 6-7"/></svg></span>
+                            <svg class="lcard__glyph" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+                              <path class="gl" pathLength="1" d="M6 50H58"/>
+                              <path class="gl" pathLength="1" d="M20 50V24C20 16.4 25.4 11.5 32 11.5S44 16.4 44 24V50"/>
+                              <path class="gl gl--dim" pathLength="1" d="M23.6 50V24.4C23.6 18.6 27.6 15.1 32 15.1S40.4 18.6 40.4 24.4V50"/>
+                              <path class="gl" pathLength="1" d="M32 21.5V34.5M27.2 25.8H36.8"/>
+                              <path class="gl gl--dim" pathLength="1" d="M27 41H37"/>
+                              <path class="gl" pathLength="1" d="M51 50C51 44.6 51.4 40.6 53.8 38.6C55.6 37.2 57.2 38.4 56.8 40.6"/>
+                              <path class="gl gl--dim" pathLength="1" d="M56.8 40.6C57.8 43 57 45.4 55 46.4 54.2 44 54.8 41.8 56.8 40.6Z"/>
+                              <g transform="translate(32 56.6) rotate(8) scale(.85)"><g class="gl-bone"><rect x="-4.8" y="-1.15" width="9.6" height="2.3"/><circle cx="-5.2" cy="-1.5" r="1.75"/><circle cx="-5.2" cy="1.5" r="1.75"/><circle cx="5.2" cy="-1.5" r="1.75"/><circle cx="5.2" cy="1.5" r="1.75"/></g></g>
+                            </svg>
+                            <span class="lcard__text">
+                              <span class="stamp lcard__stamp" data-verdict="dead">Dead</span>
+                              <span class="lcard__def" id="def-dead">Archived, replaced, or empty.</span>
+                              <span class="lcard__signs"><span class="lcard__look">Look for</span> An archive banner, a “use this instead” note, or nothing inside.</span>
+                            </span>
+                          </span>
+                        </label>
+
+                        <label class="lcard" data-label="GENERATED">
+                          <input class="lcard__input" type="radio" name="label" value="GENERATED" aria-describedby="def-generated">
+                          <span class="lcard__face">
+                            <span class="lcard__tick" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5.5 10.4l3 3 6-7"/></svg></span>
+                            <svg class="lcard__glyph" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+                              <path class="gl" pathLength="1" d="M12 9H37L44 16V55H12Z"/>
+                              <path class="gl gl--dim" pathLength="1" d="M37 9V16H44"/>
+                              <path class="gl" pathLength="1" d="M16 23a2 2 0 1 0 4 0a2 2 0 1 0-4 0M18.8 23a2 2 0 1 0 4 0a2 2 0 1 0-4 0"/>
+                              <path class="gl" pathLength="1" d="M16 31a2 2 0 1 0 4 0a2 2 0 1 0-4 0M18.8 31a2 2 0 1 0 4 0a2 2 0 1 0-4 0"/>
+                              <path class="gl" pathLength="1" d="M16 39a2 2 0 1 0 4 0a2 2 0 1 0-4 0M18.8 39a2 2 0 1 0 4 0a2 2 0 1 0-4 0"/>
+                              <path class="gl" pathLength="1" d="M16 47a2 2 0 1 0 4 0a2 2 0 1 0-4 0M18.8 47a2 2 0 1 0 4 0a2 2 0 1 0-4 0"/>
+                              <path class="gl gl--dim" pathLength="1" d="M26.5 23H38M26.5 31H36M26.5 39H38.5M26.5 47H34"/>
+                              <path class="gl" pathLength="1" d="M44 35H50.4"/>
+                              <path class="gl" pathLength="1" d="M50.4 31.4a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0-6.8 0M50.4 38.6a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0-6.8 0"/>
+                            </svg>
+                            <span class="lcard__text">
+                              <span class="stamp lcard__stamp" data-verdict="generated">Bot-made</span>
+                              <span class="lcard__def" id="def-generated">A list of links that nobody actually wrote.</span>
+                              <span class="lcard__signs"><span class="lcard__look">Look for</span> The README is mostly links, or it updates itself on a timer.</span>
+                            </span>
+                          </span>
+                        </label>
+
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="skip-row">
+                    <button class="btn btn--ghost btn--sm skip-row__btn" type="button" id="skip-btn">Not sure — skip it</button>
+                    <span class="skip-row__note">A blank is more useful than a guess</span>
+                  </div>
+
+                  <div class="mark__extra">
+                    <div class="note">
+                      <label class="note__label" for="note-q">Why? (optional)</label>
+                      <div class="field note__field">
+                        <input class="field__input note__input" id="note-q" name="note" type="text" maxlength="160" autocomplete="off" placeholder="One line is plenty">
+                      </div>
+                    </div>
+
+                    <div class="mine">
+                      <label class="mine__label">
+                        <input class="mine__input" type="checkbox" id="mine-q" name="mine" aria-describedby="mine-note">
+                        <span class="mine__box" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5.5 10.4l3 3 6-7"/></svg></span>
+                        <span>This is my own project</span>
+                      </label>
+                      <p class="mine__note" id="mine-note" aria-live="polite"></p>
+                    </div>
+                  </div>
+
+                  <div class="mark__actions">
+                    <button class="btn btn--leaf mark__add" type="submit" id="add-btn" disabled>Add to the cart</button>
+                  </div>
+                </fieldset>
+              </form>
+            </div>
+          </section>
+
+          <!-- III. Raise them (the cart). Sticky beside I and II on wide screens. -->
+          <section class="step step--cart" id="cart" data-step="3" aria-labelledby="cart-title">
+            <div class="step__node" aria-hidden="true"><span class="step__num">III</span></div>
+            <div class="step__body cart">
+              <div class="cart__head">
+                <h2 class="step__title" id="cart-title"><span class="step__numtext">III.</span> Raise them</h2>
+                <div class="cart__art" aria-hidden="true">
+                  <svg class="handcart" viewBox="0 0 132 64" focusable="false">
+                    <g class="handcart__bones"></g>
+                    <path class="gl" pathLength="1" d="M10 22H96L90 42H16Z"/>
+                    <path class="gl gl--dim" pathLength="1" d="M13 30H93.4M33 22V42M53 22V42M73 22V42"/>
+                    <path class="gl" pathLength="1" d="M96 22L126 14"/>
+                    <path class="gl" pathLength="1" d="M90 42L104 58M16 42L10 58"/>
+                    <path class="gl" pathLength="1" d="M42 54a10 10 0 1 0 20 0a10 10 0 1 0-20 0"/>
+                    <path class="gl gl--dim" pathLength="1" d="M52 44V64M42 54H62M45 47l14 14M59 47L45 61"/>
+                    <circle class="gl-dot" cx="52" cy="54" r="1.8"/>
+                    <path class="gl gl--dim" pathLength="1" d="M2 63.5H130"/>
+                  </svg>
+                </div>
+              </div>
+
+              <div class="cart__body">
+                <p class="cart__empty" id="cart-empty">The cart is empty. It usually is, at first.</p>
+                <p class="cart__count" id="cart-count" hidden></p>
+                <ol class="cart__list" id="cart-list" aria-label="On the cart"></ol>
+                <div class="cart__actions" id="cart-actions" hidden>
+                  <button class="btn btn--gold cart__raise" type="button" id="raise-btn">Raise 0</button>
+                  <button class="btn btn--ghost btn--sm cart__clear" type="button" id="clear-btn">Empty the cart</button>
+                </div>
+                <div class="cart__status" id="cart-status" aria-live="polite" aria-atomic="true"></div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- The medals -->
+      <section class="medals" id="medals" aria-labelledby="medals-title">
+        <header class="medals__head">
+          <p class="eyebrow eyebrow--center reveal">The Order of the Shovel</p>
+          <h2 class="display display--l reveal" id="medals-title" style="--i:1">Medals, <em>for what they are worth</em>.</h2>
+          <p class="lede medals__lede reveal" style="--i:2">One for every milestone. They do nothing. People want them anyway.</p>
+        </header>
+
+        <ol class="medals__row" id="medal-row" data-reveal-stagger></ol>
+
+        <div class="medals__progress">
+          <p class="medals__line" id="medal-line" aria-live="polite"></p>
+          <div class="medals__meter" aria-hidden="true"><span class="medals__meter-fill" id="medal-meter"></span></div>
+          <p class="medals__note">Kept in this browser for now — accounts come later</p>
+        </div>
+
+        <div class="preview" role="group" aria-labelledby="preview-label">
+          <span class="preview__tag">Design preview</span>
+          <span class="preview__label" id="preview-label">Preview a total:</span>
+          <div class="preview__opts" id="preview-opts">
+            <button type="button" class="chip" data-total="0" aria-pressed="false">0</button>
+            <button type="button" class="chip" data-total="1" aria-pressed="false">1</button>
+            <button type="button" class="chip" data-total="10" aria-pressed="false">10</button>
+            <button type="button" class="chip" data-total="50" aria-pressed="false">50</button>
+            <button type="button" class="chip" data-total="100" aria-pressed="false">100</button>
+            <button type="button" class="chip" data-total="500" aria-pressed="false">500</button>
+            <button type="button" class="chip" data-total="1000" aria-pressed="false">1,000</button>
+          </div>
+        </div>
+        <p class="sr-only" id="medal-status" aria-live="polite"></p>
+      </section>
+
+      <!-- House rules -->
+      <section class="rules" aria-labelledby="rules-title">
+        <h2 class="rules__title" id="rules-title">House rules</h2>
+        <ol class="rules__list">
+          <li class="rules__item"><span class="rules__num" aria-hidden="true">1</span><span class="rules__text">Read it before you mark it</span></li>
+          <li class="rules__item"><span class="rules__num" aria-hidden="true">2</span><span class="rules__text">Nothing above 5,000 stars — GitHub has those covered</span></li>
+          <li class="rules__item"><span class="rules__num" aria-hidden="true">3</span><span class="rules__text">Your own project is welcome, and checked twice</span></li>
+          <li class="rules__item"><span class="rules__num" aria-hidden="true">4</span><span class="rules__text">A blank beats a guess</span></li>
+          <li class="rules__item"><span class="rules__num" aria-hidden="true">5</span><span class="rules__text">Stars do not count here either</span></li>
+        </ol>
+      </section>
+    </div>
+  </main>
+
+  <footer class="dig-foot">
+    <div class="wrap dig-foot__inner">
+      <a class="brand" href="../../FRONTEND/index.html">
+        <span class="brand__mark brand__mark--deep"><img src="../../FRONTEND/assets/logo-mark.webp" alt="" width="34" height="34"></span>
+        <span class="topbar__label">Back to the site</span>
+      </a>
+    </div>
+  </footer>
+
+  <!-- Phones: a small count that follows you down to the cart. -->
+  <a class="cart-pill" id="cart-pill" href="#cart" hidden><span class="cart-pill__n" id="cart-pill-n">0</span> <span id="cart-pill-text">on the cart</span></a>
+
+  <div class="grain" aria-hidden="true"></div>
+</body>
+</html>

@@ -1,0 +1,244 @@
+/* ==========================================================================
+   The Descent (#descent)
+   A pinned cross-section of earth. The world (sky, strata, bone fragments,
+   roots) is drawn on one canvas by js/descent.js; the copy for each stratum
+   crossfades over it in a left-hand column.
+
+   Two layouts:
+   - Pinned (wide screens, motion allowed, JS running: .descent.is-live):
+     a 450vh track with a sticky 100vh stage.
+   - Static (default; small screens, reduced motion, no JS): the beats flow
+     as normal blocks and the canvas paints the whole column once behind them.
+   ========================================================================== */
+
+.section--descent {
+  padding-block: 0;
+  background: var(--ink-1);
+}
+
+.descent { position: relative; }
+
+.descent__stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.descent__world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* World-anchored HTML (the surface sprig). JS moves it with the camera. */
+.descent__layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 100%;
+  height: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+.descent__sprig {
+  position: absolute;
+  display: block;
+}
+.descent__sprig .vine { width: 100%; height: 100%; }
+
+.descent__shade,
+.descent__veil,
+.descent__fade {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: none;
+  pointer-events: none;
+}
+
+.descent__beats {
+  position: relative;
+  z-index: 3;
+}
+
+/* ---------- Beat typography (both layouts) ---------- */
+
+.descent__mark {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.descent__depth {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .04em;
+  color: var(--bone-dim);
+}
+.descent__depth::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: .7em;
+  vertical-align: .14em;
+  border: 1px solid var(--leaf);
+  transform: rotate(45deg);
+}
+
+.descent__title { margin-top: var(--space-5); }
+.descent__line { margin-top: var(--space-5); }
+.descent__lede { margin-top: var(--space-4); }
+.descent__cta { margin-top: var(--space-6); }
+
+.descent__beat--quotes { margin: 0; text-align: center; }
+.descent__quote { margin: 0; }
+.descent__quote p {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(1.5rem, 1.05rem + 1.7vw, 2.55rem);
+  line-height: 1.18;
+  letter-spacing: -.008em;
+  color: var(--bone);
+  text-wrap: balance;
+}
+.descent__quote-by {
+  font-family: var(--font-caps);
+  font-size: var(--step--2);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--leaf);
+}
+.descent__quote-rule {
+  display: block;
+  width: 1px;
+  height: clamp(36px, 6vh, 56px);
+  margin: var(--space-5) auto;
+  background: linear-gradient(to bottom, transparent, var(--leaf) 30%, var(--leaf) 70%, transparent);
+  opacity: .7;
+}
+
+/* ---------- Static layout (default) ---------- */
+
+.descent__beat {
+  position: relative;
+  width: 100%;
+  max-width: calc(var(--page) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding: clamp(72px, 12vh, 132px) var(--gutter);
+}
+.descent__beat > * { max-width: 34rem; }
+.descent__beat--quotes > * { max-width: 40rem; margin-inline: auto; }
+
+/* A soft pool of ink behind each text block keeps it readable over the drawing. */
+.descent__beat::before {
+  content: "";
+  position: absolute;
+  inset: 4% -6% 4% -6%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse 62% 58% at 26% 50%, rgba(7, 10, 8, .82), rgba(7, 10, 8, .5) 55%, rgba(7, 10, 8, 0) 78%);
+}
+.descent__beat--quotes::before {
+  background: radial-gradient(ellipse 55% 60% at 50% 50%, rgba(7, 10, 8, .86), rgba(7, 10, 8, .5) 60%, rgba(7, 10, 8, 0) 82%);
+}
+
+.descent__beat--intro { padding-top: clamp(96px, 16vh, 168px); }
+/* Room for the markers standing on the horizon under the surface copy. */
+.descent__beat[data-beat="surface"] { padding-bottom: clamp(150px, 24vh, 230px); }
+/* Room for the lit dig window at the bottom of the deep; the ink pool stays behind the text. */
+.descent__beat--deep {
+  --dig: clamp(340px, 52vh, 520px);
+  padding-bottom: var(--dig);
+}
+.descent__beat--deep::before { bottom: calc(var(--dig) - 24px); }
+
+/* The column settles into the page colour before the next section. */
+.descent__fade {
+  display: block;
+  top: auto;
+  height: 96px;
+  background: linear-gradient(to bottom, rgba(11, 16, 14, 0), var(--ink-1));
+}
+
+@media (min-width: 721px) {
+  /* Reduced motion on a wide screen: same flow, with air for the world to show. */
+  .descent__beat:not(.descent__beat--deep) {
+    min-height: 62vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .descent__beat--quotes { align-items: center; }
+  .descent__beat--deep { --dig: clamp(380px, 62vh, 640px); }
+}
+
+/* ---------- Pinned layout ---------- */
+
+@media (min-width: 721px) and (prefers-reduced-motion: no-preference) {
+  .descent.is-live { height: 450vh; }
+
+  .descent.is-live .descent__stage {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+  }
+
+  .descent.is-live .descent__shade {
+    display: block;
+    background: linear-gradient(90deg,
+      rgba(7, 10, 8, .9) 0%,
+      rgba(7, 10, 8, .8) 26%,
+      rgba(7, 10, 8, .45) 44%,
+      rgba(7, 10, 8, .12) 56%,
+      rgba(7, 10, 8, 0) 66%);
+  }
+  .descent.is-live .descent__veil {
+    display: block;
+    opacity: 0;
+    background: radial-gradient(ellipse 58% 52% at 50% 54%, rgba(6, 9, 7, .9), rgba(6, 9, 7, .62) 50%, rgba(6, 9, 7, 0) 82%);
+  }
+  .descent.is-live .descent__fade {
+    display: block;
+    height: 16%;
+    opacity: 0;
+  }
+
+  .descent.is-live .descent__beats {
+    position: absolute;
+    inset: var(--nav-h) 0 0 0;
+    display: grid;
+  }
+  .descent.is-live .descent__beat {
+    grid-area: 1 / 1;
+    align-self: center;
+    justify-self: start;
+    width: min(34rem, 44%);
+    min-height: 0;
+    max-width: none;
+    margin: 0 0 0 max(var(--gutter), calc((100% - var(--page)) / 2));
+    padding: 0 0 var(--space-6);
+    opacity: 0;
+    pointer-events: none;
+    will-change: opacity, transform;
+  }
+  .descent.is-live .descent__beat::before { display: none; }
+  .descent.is-live .descent__beat.is-on { pointer-events: auto; }
+  .descent.is-live .descent__beat--intro { opacity: 1; }
+  .descent.is-live .descent__beat--quotes {
+    justify-self: center;
+    width: min(46rem, 82%);
+    margin: 0;
+  }
+  .descent.is-live .descent__beat--quotes > * { max-width: none; }
+  .descent.is-live .descent__quote--2,
+  .descent.is-live .descent__quote-rule { will-change: opacity, transform; }
+  .descent.is-live .descent__cta { will-change: opacity, transform; }
+}
