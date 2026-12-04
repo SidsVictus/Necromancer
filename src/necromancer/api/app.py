@@ -28,6 +28,22 @@ Every answer is JSON; errors are `{"error": {"code", "message"}}`.
 """
 
 
+def quiet_telemetry() -> dict:
+    """Keyword arguments that switch off FastAPI's built-in OpenTelemetry.
+
+    Newer FastAPI versions instrument every request as soon as any
+    OpenTelemetry provider exists in the process, and ChromaDB brings one.
+    We do not export telemetry anywhere, and with some version pairs that
+    instrumentation fails on every request. Older versions have no such
+    argument, so it is only passed when it exists.
+    """
+    import inspect
+
+    if "telemetry" in inspect.signature(FastAPI.__init__).parameters:
+        return {"telemetry": {"tracing": False, "metrics": False, "logs": False}}
+    return {}
+
+
 def create_app(settings=None, *, session_factory=None, clock=None, github_transport=None,
                serve_site: bool | None = None, rate_clock=None) -> FastAPI:
     """Build the app. Arguments other than ``settings`` exist for tests."""
@@ -74,6 +90,7 @@ def create_app(settings=None, *, session_factory=None, clock=None, github_transp
         yield
 
     app = FastAPI(
+        **quiet_telemetry(),
         title="Necromancer",
         version=__version__,
         description=DESCRIPTION,

@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from necromancer.api import site
+from necromancer.api.app import quiet_telemetry
 
 
 def test_parked_pages_are_off_by_default(build, monkeypatch):
@@ -44,7 +45,7 @@ def test_parked_pages_need_the_site(build, monkeypatch):
 
 
 def test_mount_parked_skips_a_missing_folder(tmp_path):
-    app = FastAPI()
+    app = FastAPI(**quiet_telemetry())
     assert site.mount_parked(app, tmp_path, tmp_path / "nope") is False
 
 
@@ -56,7 +57,7 @@ def test_mount_parked_hides_dotfiles(tmp_path):
     sitedir = tmp_path / "site"
     sitedir.mkdir()
     (sitedir / "index.html").write_text("home", encoding="utf-8")
-    app = FastAPI()
+    app = FastAPI(**quiet_telemetry())
     assert site.mount_parked(app, sitedir, parked) is True
     c = TestClient(app)
     assert c.get("/FRONTEND-PARKED/page/").text == "parked page"
