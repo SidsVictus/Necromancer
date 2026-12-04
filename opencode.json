@@ -7,7 +7,7 @@
       "api": "openai",
       "options": {
         "baseURL": "https://integrate.api.nvidia.com/v1",
-        "apiKey": "your_nvidia_api_key"
+        "apiKey": "{file:./.secrets/nvidia_api_key}"
       },
       "models": {
         "moonshotai/kimi-k3": {
@@ -31,7 +31,7 @@
       "name": "OpenRouter",
       "options": {
         "baseURL": "https://openrouter.ai/api/v1",
-        "apiKey": "your_openrouter_api_key"
+        "apiKey": "{file:./.secrets/openrouter_api_key}"
       },
       "models": {
         "nvidia/nemotron-3-ultra-550b-a55b:free": {
