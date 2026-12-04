@@ -145,6 +145,23 @@
     go: 'Go', golang: 'Go',
     rust: 'Rust', rs: 'Rust'
   };
+  /* More languages, used only when the data has repos in them. Names that are also everyday
+     words ("shell", "swift", "dart", "r") stay out: "shell script" is a request, not a language. */
+  var MORE_LANG_WORDS = {
+    java: 'Java', kotlin: 'Kotlin', scala: 'Scala', ruby: 'Ruby', php: 'PHP', perl: 'Perl', lua: 'Lua',
+    haskell: 'Haskell', elixir: 'Elixir', erlang: 'Erlang', clojure: 'Clojure', ocaml: 'OCaml', zig: 'Zig',
+    nim: 'Nim', julia: 'Julia', cpp: 'C++', csharp: 'C#', fsharp: 'F#', fortran: 'Fortran', groovy: 'Groovy',
+    elm: 'Elm', purescript: 'PureScript', racket: 'Racket', scheme: 'Scheme', solidity: 'Solidity',
+    objc: 'Objective-C', vlang: 'V', gleam: 'Gleam'
+  };
+  function learnLanguages(names) {
+    var have = Object.create(null);
+    names.forEach(function (n) { have[n] = true; });
+    Object.keys(MORE_LANG_WORDS).forEach(function (w) {
+      var L = MORE_LANG_WORDS[w];
+      if (L && have[L]) LANG_WORDS[w] = L;
+    });
+  }
   /* Close cousins get part of the boost (TypeScript is JavaScript with opinions). */
   var LANG_KIN = { JavaScript: 'TypeScript', TypeScript: 'JavaScript' };
 
@@ -210,49 +227,103 @@
   });
 
   /* ------------------------------------------------------------------------
-     Index: one record per repo, stems per field
+     Index: an inverted index over every repo, built once per repo list.
+     post[stem] holds one number per repo that has the stem: (record << 7) | field bits.
+     A query only touches the repos that share a word with it, so a pool of
+     twenty thousand answers as fast as the hand-picked fifty.
      ------------------------------------------------------------------------ */
 
-  var repos = Array.isArray(data.repos) ? data.repos.filter(function (r) { return r && (r.id || r.full_name); }) : [];
-  var N = repos.length;
+  var NF = TEXT_FIELDS.length;
+  var FW = TEXT_FIELDS.map(function (f) { return FIELD_WEIGHT[f]; });
+  var NAME_F = TEXT_FIELDS.indexOf('name');
+  var PHRASE_CHECK = 60;   // only the best few candidates are checked for an exact phrase
 
-  function fieldStems(text) {
-    var out = Object.create(null);
-    words(text).forEach(function (w) { if (!STOP[w]) out[stem(w)] = true; });
-    return out;
-  }
   function seq(text) {
     return words(text).filter(function (w) { return !STOP[w]; }).map(stem);
   }
 
-  var index = repos.map(function (r) {
-    var dom = Necro.domain ? Necro.domain(r.domain) : null;
-    var f = {
-      keywords: fieldStems((r.keywords || []).join(' ')),
-      name: fieldStems(r.name || r.full_name),
-      topics: fieldStems((r.topics || []).join(' ')),
-      epitaph: fieldStems(r.epitaph),
-      description: fieldStems(r.description),
-      domain: fieldStems(dom ? dom.name : ''),
-      excerpt: fieldStems(r.excerpt)
-    };
-    var lists = {};
-    TEXT_FIELDS.forEach(function (k) { lists[k] = Object.keys(f[k]); });
-    return {
-      repo: r,
-      fields: f,
-      lists: lists,
-      compactName: String(r.name || '').toLowerCase().replace(/[^a-z0-9]/g, ''),
-      phrase: [seq(r.name), seq(r.epitaph), seq(r.description)]
-    };
-  });
+  function newEngine() {
+    return { recs: [], post: Object.create(null), vocab: [], n: 0, buf: null, mark: null };
+  }
 
-  /* Every stem in the plot. A query word found here is a whole word and matches only
-     itself and its synonyms; an unknown one ("tokeni") may be the start of a longer word. */
-  var vocab = Object.create(null);
-  index.forEach(function (rec) {
-    TEXT_FIELDS.forEach(function (k) { rec.lists[k].forEach(function (s) { vocab[s] = true; }); });
-  });
+  function addRepo(E, r) {
+    var dom = Necro.domain ? Necro.domain(r.domain) : null;
+    var texts = [
+      (r.keywords || []).join(' '),
+      r.name || r.full_name,
+      (r.topics || []).join(' '),
+      r.epitaph,
+      r.description,
+      dom ? dom.name : '',
+      r.excerpt
+    ];
+    var masks = Object.create(null);
+    for (var f = 0; f < NF; f++) {
+      var ws = words(texts[f]);
+      for (var k = 0; k < ws.length; k++) {
+        if (STOP[ws[k]]) continue;
+        var st = stem(ws[k]);
+        masks[st] = (masks[st] | 0) | (1 << f);
+      }
+    }
+    var i = E.recs.length;
+    for (var s in masks) (E.post[s] || (E.post[s] = [])).push((i << 7) | masks[s]);
+    E.recs.push({
+      repo: r,
+      lang: r.language || '',
+      compactName: String(r.name || '').toLowerCase().replace(/[^a-z0-9]/g, '')
+    });
+  }
+
+  function finish(E) {
+    E.n = E.recs.length;
+    E.vocab = Object.keys(E.post).sort();
+    E.buf = new Float32Array(E.n * NF);      // per term: best match quality per record and field
+    E.mark = new Uint8Array(E.n);
+    E.raw = new Float64Array(E.n);
+    E.cov = new Float64Array(E.n);
+    E.content = new Uint8Array(E.n);
+    E.seen = new Uint8Array(E.n);
+    return E;
+  }
+
+  function usable(list) {
+    var seen = Object.create(null);
+    return (Array.isArray(list) ? list : []).filter(function (r) {
+      var k = r && (r.id || r.full_name);
+      if (!k || seen[k]) return false;
+      seen[k] = true;
+      return true;
+    });
+  }
+
+  function buildNow(list) {
+    var E = newEngine();
+    usable(list).forEach(function (r) { addRepo(E, r); });
+    return finish(E);
+  }
+
+  /* Big lists are indexed in slices between frames, so the page never stalls. */
+  function buildSoon(list, done) {
+    var E = newEngine();
+    var items = usable(list);
+    var at = 0;
+    var later = typeof window.requestIdleCallback === 'function'
+      ? function (fn) { window.requestIdleCallback(fn, { timeout: 120 }); }
+      : function (fn) { window.setTimeout(fn, 0); };
+    function step(deadline) {
+      var until = Date.now() + 12;
+      while (at < items.length) {
+        addRepo(E, items[at++]);
+        if ((at & 63) === 0 && Date.now() > until && !(deadline && deadline.timeRemaining && deadline.timeRemaining() > 2)) break;
+      }
+      if (at < items.length) later(step);
+      else done(finish(E));
+    }
+    later(step);
+  }
+
+  var engine = buildNow(data.repos);
 
   /* ------------------------------------------------------------------------
      Query parsing and matching
@@ -270,7 +341,7 @@
       if (seen[s]) return;
       seen[s] = true;
       var typing = typingLast && i === raw.length - 1;
-      var known = vocab[s] || synIndex[s];
+      var known = engine.post[s] || synIndex[s];
       terms.push({
         stem: s,
         word: w,
@@ -290,51 +361,86 @@
     return 0;
   }
 
-  /* Best quality for term t within one field of a record. */
-  function matchField(t, rec, field) {
-    var set = rec.fields[field];
-    if (set[t.stem]) return Q_EXACT;
-    for (var i = 0; i < t.syns.length; i++) if (set[t.syns[i]]) return Q_SYN;
-    if (!t.prefix) return 0;
-    var list = rec.lists[field], best = 0;
-    for (var j = 0; j < list.length; j++) {
-      var d = list[j];
-      if (d.length > t.stem.length && d.lastIndexOf(t.stem, 0) === 0) { best = Q_PREFIX; break; }
+  /* First index in the sorted vocabulary at or after s. */
+  function lowerBound(arr, s) {
+    var lo = 0, hi = arr.length;
+    while (lo < hi) {
+      var mid = (lo + hi) >>> 1;
+      if (arr[mid] < s) lo = mid + 1; else hi = mid;
     }
-    return best;
+    return lo;
   }
 
-  /* Per field contributions of term t to a record: {best, sum, quality, content}. */
-  function scoreTerm(t, rec) {
-    var best = 0, sum = 0;
-    TEXT_FIELDS.forEach(function (field) {
-      var q = matchField(t, rec, field);
-      if (field === 'name' && !q && t.stem.length >= 5 && rec.compactName.indexOf(t.stem) > -1) q = Q_FRAGMENT;
-      if (!q) return;
-      var c = FIELD_WEIGHT[field] * q;
-      sum += c;
-      if (c > best) best = c;
-    });
-    var textBest = best;
+  /* Every record term t touches, with its score.
+     -> {recs:[i], score:[..], quality:[..], content:[0|1]} ; recs.length is the document frequency. */
+  function termHits(E, t) {
+    var buf = E.buf, mark = E.mark, touched = [];
+    function apply(list, q) {
+      if (!list) return;
+      for (var j = 0; j < list.length; j++) {
+        var v = list[j], i = v >>> 7, m = v & 127, o = i * NF;
+        if (!mark[i]) { mark[i] = 1; touched.push(i); }
+        for (var f = 0; f < NF; f++) if ((m & (1 << f)) && buf[o + f] < q) buf[o + f] = q;
+      }
+    }
+    apply(E.post[t.stem], Q_EXACT);
+    for (var s = 0; s < t.syns.length; s++) apply(E.post[t.syns[s]], Q_SYN);
+    if (t.prefix) {
+      for (var p = lowerBound(E.vocab, t.stem); p < E.vocab.length; p++) {
+        var d = E.vocab[p];
+        if (d.lastIndexOf(t.stem, 0) !== 0) break;
+        if (d.length > t.stem.length) apply(E.post[d], Q_PREFIX);
+      }
+    }
+    /* Part of a run-together name ("jsonschema" for "schema"). */
+    if (t.stem.length >= 5) {
+      for (var r = 0; r < E.n; r++) {
+        var on = r * NF + NAME_F;
+        if (buf[on] === 0 && E.recs[r].compactName.indexOf(t.stem) > -1) {
+          buf[on] = Q_FRAGMENT;
+          if (!mark[r]) { mark[r] = 1; touched.push(r); }
+        }
+      }
+    }
+    /* A language named in the query. */
+    var langHit = null;
     if (t.lang) {
-      var lang = rec.repo.language;
-      var c = lang === t.lang ? FIELD_WEIGHT.lang : (LANG_KIN[t.lang] === lang ? FIELD_WEIGHT.lang * .4 : 0);
-      if (c) { sum += c; if (c > best) best = c; }
+      langHit = Object.create(null);
+      for (var g = 0; g < E.n; g++) {
+        var L = E.recs[g].lang;
+        var c = L === t.lang ? FIELD_WEIGHT.lang : (LANG_KIN[t.lang] === L ? FIELD_WEIGHT.lang * .4 : 0);
+        if (c) { langHit[g] = c; if (!mark[g]) { mark[g] = 1; touched.push(g); } }
+      }
     }
-    if (!best) return null;
-    var score = Math.min(best * 1.6, best + .25 * (sum - best));
-    return {
-      score: score,
-      quality: Math.min(1, best / 3),
-      content: !t.lang && textBest > 0
-    };
+
+    var out = { recs: [], score: [], quality: [], content: [] };
+    for (var k = 0; k < touched.length; k++) {
+      var i = touched[k], o = i * NF, best = 0, sum = 0;
+      for (var f = 0; f < NF; f++) {
+        var q = buf[o + f];
+        if (!q) continue;
+        buf[o + f] = 0;
+        var cf = FW[f] * q;
+        sum += cf;
+        if (cf > best) best = cf;
+      }
+      mark[i] = 0;
+      var textBest = best;
+      if (langHit && langHit[i]) { sum += langHit[i]; if (langHit[i] > best) best = langHit[i]; }
+      if (!best) continue;
+      out.recs.push(i);
+      out.score.push(Math.min(best * 1.6, best + .25 * (sum - best)));
+      out.quality.push(Math.min(1, best / 3));
+      out.content.push(!t.lang && textBest > 0 ? 1 : 0);
+    }
+    return out;
   }
 
-  /* Do the query's terms appear in order, consecutively, in any of the record's phrases? */
-  function hasPhrase(terms, rec) {
+  /* Do the query's terms appear in order, consecutively, in the repo's name, epitaph or description? */
+  function hasPhrase(terms, r) {
     if (terms.length < 2) return false;
     var stems = terms.map(function (t) { return t.stem; });
-    return rec.phrase.some(function (p) {
+    return [seq(r.name), seq(r.epitaph), seq(r.description)].some(function (p) {
       outer:
       for (var i = 0; i + stems.length <= p.length; i++) {
         for (var k = 0; k < stems.length; k++) if (p[i + k] !== stems[k]) continue outer;
@@ -344,13 +450,6 @@
     });
   }
 
-  /* Rarer terms say more: smoothed inverse document frequency over the whole plot. */
-  function idf(t) {
-    var df = 0;
-    for (var i = 0; i < index.length; i++) if (scoreTerm(t, index[i])) df++;
-    return Math.log(1 + (N || 1) / (df || .5));
-  }
-
   /* Best match: 86 to 97% when well covered, honestly lower (55 to 70%) when not. */
   function topPercent(cover) {
     if (cover >= .6) return 86 + 11 * (cover - .6) / .4;
@@ -358,39 +457,57 @@
     return 70 + 16 * (cover - .4) / .2;
   }
 
-  /* rank(query, {lang, live}) -> [{repo, score, cover, pct}] best first, at most 8. */
+  /* rank(query, {lang, live}) -> [{repo, score, cover, pct}] best first, at most 8.
+     Rarer terms say more: each term is weighted by a smoothed inverse document frequency. */
   function rank(query, opts) {
     opts = opts || {};
+    var E = engine;
     var terms = parseQuery(query, opts.live);
-    if (!terms.length || !N) return [];
+    if (!terms.length || !E.n) return [];
 
-    var weights = terms.map(idf);
+    var hits = terms.map(function (t) { return termHits(E, t); });
+    var weights = hits.map(function (h) { return Math.log(1 + E.n / (h.recs.length || .5)); });
     var totalW = weights.reduce(function (a, b) { return a + b; }, 0) || 1;
     var hasContent = terms.some(function (t) { return !t.lang; });
     var filter = opts.lang || '';
 
-    var scored = [];
-    index.forEach(function (rec) {
-      if (filter && rec.repo.language !== filter) return;
-      var raw = 0, cov = 0, content = false;
-      terms.forEach(function (t, i) {
-        var s = scoreTerm(t, rec);
-        if (!s) return;
-        raw += weights[i] * s.score;
-        cov += weights[i] * s.quality;
-        if (s.content) content = true;
-      });
-      if (!raw || (hasContent && !content)) return;
-      cov /= totalW;
-      var score = raw * (.25 + .75 * Math.pow(cov, 1.4)) * (hasPhrase(terms, rec) ? 1.15 : 1);
-      scored.push({ repo: rec.repo, score: score, cover: cov });
+    var raw = E.raw, cov = E.cov, content = E.content, seen = E.seen, cand = [];
+    hits.forEach(function (h, ti) {
+      var w = weights[ti];
+      for (var k = 0; k < h.recs.length; k++) {
+        var i = h.recs[k];
+        if (!seen[i]) { seen[i] = 1; cand.push(i); raw[i] = 0; cov[i] = 0; content[i] = 0; }
+        raw[i] += w * h.score[k];
+        cov[i] += w * h.quality[k];
+        if (h.content[k]) content[i] = 1;
+      }
     });
 
-    scored.sort(function (a, b) {
+    var scored = [];
+    for (var c = 0; c < cand.length; c++) {
+      var i = cand[c];
+      seen[i] = 0;
+      var rec = E.recs[i];
+      if (filter && rec.lang !== filter) continue;
+      if (!raw[i] || (hasContent && !content[i])) continue;
+      var cv = cov[i] / totalW;
+      scored.push({ repo: rec.repo, score: raw[i] * (.25 + .75 * Math.pow(cv, 1.4)), cover: cv });
+    }
+
+    function order(a, b) {
       return (b.score - a.score) || (b.cover - a.cover) ||
         String(a.repo.full_name).localeCompare(String(b.repo.full_name));
-    });
+    }
+    scored.sort(order);
     if (!scored.length) return [];
+
+    /* The phrase bonus (15%) can only reorder near neighbours: check the leaders only. */
+    if (terms.length > 1) {
+      var head = scored.slice(0, PHRASE_CHECK);
+      head.forEach(function (x) { if (hasPhrase(terms, x.repo)) x.score *= 1.15; });
+      head.sort(order);
+      scored = head.concat(scored.slice(PHRASE_CHECK));
+    }
 
     var top = scored[0];
     var floor = top.score * .035;
@@ -401,7 +518,7 @@
       x.pct = i === 0 ? Math.round(best) : Math.round(41 + (best - 41) * Math.pow(ratio, .6));
     });
     /* Rounding can tie a lower rank with a higher one; keep the column strictly honest. */
-    for (var i = 1; i < out.length; i++) if (out[i].pct > out[i - 1].pct) out[i].pct = out[i - 1].pct;
+    for (var j = 1; j < out.length; j++) if (out[j].pct > out[j - 1].pct) out[j].pct = out[j - 1].pct;
     return out;
   }
 
@@ -548,14 +665,12 @@
     swap(idleHTML(), 'idle');
   }
 
-  /* Run the current input. live: as-you-type (idle when nothing meaningful is typed yet). */
-  function run(live) {
-    clearTimeout(debounce);
-    var q = input.value;
-    var terms = parseQuery(q, live);
-    if (!String(q).trim() || (live && !terms.length)) { showIdle(); return []; }
+  var EMPTY_LINE = data.source === 'corpus'
+    ? 'Nothing we have dug up answers that. Either nobody built it, or we have not dug there yet.'
+    : 'Nothing in this small sample answers that. Either nobody built it, or we have not dug there yet.';
 
-    var results = rank(q, { lang: lang, live: live });
+  /* Put a set of results (or the empty state) on the stage. */
+  function show(q, terms, results, live) {
     /* What the rows would show, including which epitaph words are marked. */
     var key = lang + '\n' + results.map(function (x) {
       return x.repo.id + ':' + x.pct + ':' + marked(x.repo.epitaph, terms);
@@ -566,28 +681,118 @@
       setStatus('<span class="summon__count">' + results.length + '</span> dug up for ' +
         '<q class="summon__q">' + esc(echo(q)) + '</q>' + where, 'results');
       /* Same rows as on screen (e.g. a trailing space was typed): keep them still. */
-      if (key === lastKey) return results;
+      if (key === lastKey) return;
       lastKey = key;
       swap('<ol class="summon__results" aria-label="Results, most relevant first">' +
         results.map(function (x, i) { return rowHTML(x, i, terms); }).join('') + '</ol>', 'results');
     } else {
       var elsewhere = lang ? rank(q, { live: live }).length : 0;
-      if (lastKey === 'empty:' + lang + elsewhere) return results;
+      if (lastKey === 'empty:' + lang + elsewhere) return;
       lastKey = 'empty:' + lang + elsewhere;
-      setStatus('Nothing in this small sample answers that. Either nobody built it, or we have not dug there yet.', 'empty');
+      setStatus(EMPTY_LINE, 'empty');
       swap(emptyHTML(elsewhere), 'empty');
     }
+  }
+
+  /* Run the current input. live: as-you-type (idle when nothing meaningful is typed yet).
+     The browser's own ranking paints at once; with an API, its answer replaces it when it comes. */
+  function run(live) {
+    clearTimeout(debounce);
+    var q = input.value;
+    var terms = parseQuery(q, live);
+    apiShown = '';
+    if (!String(q).trim() || (live && !terms.length)) { cancelApi(); showIdle(); return []; }
+    var results = rank(q, { lang: lang, live: live });
+    show(q, terms, results, live);
+    askApi(q, live);
+    lastLive = live;
     return results;
   }
 
-  /* ---- Language chips (the hard filter) ---- */
+  /* ---- The API's search (only when js/config.js names one) ---- */
+
+  var apiTimer = 0;
+  var apiCtrl = null;
+  var apiShown = '';      // query + language the stage shows the API's answer for
+  var lastLive = false;
+  var API_DEBOUNCE = 320;
+
+  function cancelApi() {
+    clearTimeout(apiTimer);
+    if (apiCtrl) { apiCtrl.abort(); apiCtrl = null; }
+  }
+
+  function askApi(q, live) {
+    cancelApi();
+    if (!Necro.apiOn) return;
+    var langNow = lang;
+    apiTimer = setTimeout(function () {
+      apiCtrl = typeof AbortController === 'function' ? new AbortController() : null;
+      Necro.api('/search', { q: q.trim(), language: langNow, limit: MAX_RESULTS }, { signal: apiCtrl && apiCtrl.signal, timeout: 3500 })
+        .then(function (res) {
+          if (input.value !== q || lang !== langNow) return;   // the reader has moved on
+          var list = res && Array.isArray(res.results) ? res.results : null;
+          if (!list) return;
+          var results = [];
+          list.forEach(function (x) {
+            var r = x && x.repo ? Necro.addRepos([x.repo])[0] : null;
+            if (r && results.length < MAX_RESULTS) results.push({ repo: r, pct: Math.max(1, Math.min(99, Math.round((+x.score || 0) * 100))) });
+          });
+          for (var i = 1; i < results.length; i++) if (results[i].pct > results[i - 1].pct) results[i].pct = results[i - 1].pct;
+          apiShown = q + '\n' + langNow;
+          show(q, parseQuery(q, live), results, live);
+        })
+        .catch(function () { /* keep the browser's own answer */ });
+    }, live ? API_DEBOUNCE : 0);
+  }
+
+  /* ---- Language chips (the hard filter), built from the data ---- */
+
+  var LANG_CHIPS = 6;   // "All" and five languages before the "+N more" toggle
+  var langChips = null;
+
+  /* Languages with repos to find, most repos first. Before the pool arrives, the ledger
+     (the whole collection) and the hand-picked repos stand in for it. */
+  function langItems() {
+    var counts = Object.create(null);
+    var poolRepos = Necro.pool.repos;
+    if (poolRepos) {
+      poolRepos.forEach(function (r) { if (r && r.language) counts[r.language] = (counts[r.language] || 0) + 1; });
+    } else {
+      var byLang = data.ledger && Array.isArray(data.ledger.byLanguage) ? data.ledger.byLanguage : [];
+      byLang.forEach(function (x) { if (x && x.name) counts[x.name] = Math.max(counts[x.name] || 0, +x.count || 0); });
+      (data.repos || []).forEach(function (r) { if (r && r.language && !(r.language in counts)) counts[r.language] = 1; });
+    }
+    var names = Object.keys(counts).sort(function (a, b) { return (counts[b] - counts[a]) || a.localeCompare(b); });
+    learnLanguages(names);
+    return [{ key: '', label: 'All' }].concat(names.map(function (n) {
+      return { key: n, label: n, html: '<span class="lang-dot" data-lang="' + esc(n) + '"></span>' + esc(n) };
+    }));
+  }
+
+  function renderLangs() {
+    if (!langGroup) return;
+    var items = langItems();
+    if (lang && !items.some(function (it) { return it.key === lang; })) lang = '';
+    /* One language (or none) leaves nothing to filter. */
+    langGroup.hidden = items.length < 3;
+    if (!langChips) {
+      langChips = Necro.chipRow(langGroup, {
+        items: items, selected: lang, attr: 'data-lang', max: LANG_CHIPS,
+        onSelect: function (key) {
+          setLang(key);
+          if (input.value.trim()) run(false);
+        }
+      });
+    } else {
+      langChips.update(items);
+      langChips.select(lang);
+    }
+  }
 
   function setLang(next) {
     lang = next || '';
-    if (!langGroup) return;
-    Array.prototype.forEach.call(langGroup.querySelectorAll('.chip'), function (c) {
-      c.setAttribute('aria-pressed', String((c.getAttribute('data-lang') || '') === lang));
-    });
+    if (langChips) langChips.select(lang);
   }
 
   function langFrom(v) {
@@ -618,15 +823,6 @@
     showIdle();
   });
 
-  if (langGroup) {
-    langGroup.addEventListener('click', function (e) {
-      var chip = e.target.closest('.chip');
-      if (!chip) return;
-      setLang(chip.getAttribute('data-lang') || '');
-      if (input.value.trim()) run(false);
-    });
-  }
-
   /* Suggestions, retries and "search every language" live inside the stage. */
   stage.addEventListener('click', function (e) {
     var widen = e.target.closest('.summon__widen');
@@ -652,6 +848,7 @@
 
   Necro.search = function (query, opts) {
     opts = opts || {};
+    Necro.pool.load();
     input.value = String(query == null ? '' : query);
     if (opts.lang !== undefined) setLang(langFrom(opts.lang));
     return run(false).map(function (x) { return { repo: x.repo, pct: x.pct }; });
@@ -659,7 +856,25 @@
 
   /* ---- Boot ---- */
 
+  renderLangs();
   showIdle();
+
+  /* The pool arrives: index it in slices, then quietly re-run whatever is on screen. */
+  Necro.pool.ready(function (list) {
+    if (!list) return;
+    renderLangs();
+    buildSoon(list.concat(data.repos || []), function (E) {
+      engine = E;
+      Necro.searchSize = E.n;
+      var q = input.value;
+      if (!q.trim() || apiShown === q + '\n' + lang) return;
+      var terms = parseQuery(q, lastLive);
+      if (lastLive && !terms.length) return;
+      show(q, terms, rank(q, { lang: lang, live: lastLive }), lastLive);
+    });
+  });
+  /* A search before the pool is in asks for it (the hero hands queries over without focusing here). */
+  form.addEventListener('submit', function () { Necro.pool.load(); });
   if (Necro.pendingQuery) {
     var pending = Necro.pendingQuery;
     Necro.pendingQuery = null;

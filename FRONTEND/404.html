@@ -6,6 +6,18 @@
   <title>Nothing buried here | Necromancer</title>
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#0B100E">
+  <script>
+    /* Hosts serve this page at whatever wrong address was asked for, often several folders deep.
+       A <base> pointing at the site's own folder makes every relative link below work from there:
+       on GitHub Pages that is the first folder of the path (/Necromancer/), elsewhere the root.
+       Opened from disk, the page already sits next to index.html, so nothing changes. */
+    (function () {
+      if (location.protocol === 'file:') return;
+      var seg = location.pathname.split('/')[1];
+      var base = /\.github\.io$/.test(location.hostname) && seg ? '/' + seg + '/' : '/';
+      document.write('<base href="' + base + '">');
+    })();
+  </script>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -560,8 +572,8 @@
     </div>
 
     <div class="actions">
-      <a class="btn" id="home" href="/">Back to the surface</a>
-      <a class="ghost-link" id="search" href="/#summon">Or search for something that exists</a>
+      <a class="btn" id="home" href="./">Back to the surface</a>
+      <a class="ghost-link" id="search" href="./#summon">Or search for something that exists</a>
     </div>
   </main>
 

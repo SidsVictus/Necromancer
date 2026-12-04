@@ -22,6 +22,7 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  overflow: clip;   /* not a scroll container, so focusing a label can never slide the scene */
 }
 
 .descent__world {
@@ -64,6 +65,37 @@
   position: relative;
   z-index: 3;
 }
+
+/* The labelled fragments as real buttons (js/descent.js), laid over their drawn labels.
+   Invisible until focused; in the static layout they also take taps. */
+.descent__finds {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  width: 100%;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.descent__find {
+  position: absolute;
+  display: block;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: transparent;
+  font-size: 1px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.descent__find:focus-visible { outline-offset: 4px; }
+/* In the pinned scene the canvas has the pointer (the lantern decides what is lit). */
+.descent.is-live .descent__find { pointer-events: none; }
 
 /* ---------- Beat typography (both layouts) ---------- */
 

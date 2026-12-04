@@ -707,14 +707,94 @@
       var dir = slots[i][0] > .76 ? -1 : 1;
       if (dir > 0 && x + 36 + tw > W - 10) dir = -1;
       if (dir < 0 && x - 36 - tw < 10) dir = 1;
-      labels.push({ id: r.id || r.full_name, name: name, meta: meta, x: x, y: y, dir: dir, tw: tw, v: 0, hit: [0, 0, 0, 0] });
+      /* the same box drawLabels() makes clickable, in world coordinates */
+      var px = dir > 0 ? x + dir * 36 - 5 : x + dir * 36 - tw - 5;
+      var box = [Math.min(x - 10, px), y - 32, Math.max(x + 10, px + tw + 10), y + 12];
+      var said = name + ', ' + Necro.fmt.num(r.stars) + (r.stars === 1 ? ' star' : ' stars') + (r.language ? ', ' + r.language : '');
+      labels.push({ id: r.id || r.full_name, name: name, meta: meta, said: said, x: x, y: y, dir: dir, tw: tw, box: box, v: 0, hit: [0, 0, 0, 0] });
     }
+    syncFinds();
 
     /* Lantern home: pinned, a resting spot right of centre; static, over the labelled cluster. */
     if (mode === 'pinned') { lan.hx = W * .7; lan.hy = VH * .52; }
     else { lan.hx = narrow ? W * .5 : W * .7; lan.hy = rTop + rH * .5; }
     lan.r = mode === 'pinned' ? clamp(Math.min(W, VH) * .3, 170, 320) : (narrow ? 230 : 300);
   }
+
+  /* ------------------------------------------------------------------------
+     Keyboard and screen readers: every labelled fragment is also a real button,
+     laid exactly over its drawn label (world coordinates, moved with the camera).
+     Focus one in the pinned scene and the camera goes to the deep and the
+     lantern settles on it; Enter opens its report like a click does.
+     ------------------------------------------------------------------------ */
+
+  var finds = doc.createElement('ul');
+  finds.className = 'descent__finds';
+  finds.setAttribute('aria-label', 'Found in the deep');
+  stage.appendChild(finds);
+  var focusedFind = -1;
+
+  function syncFinds() {
+    var btns = finds.children;
+    while (btns.length > labels.length) finds.removeChild(finds.lastChild);
+    while (btns.length < labels.length) {
+      var li = doc.createElement('li');
+      li.innerHTML = '<button type="button" class="descent__find" aria-haspopup="dialog"></button>';
+      finds.appendChild(li);
+    }
+    finds.hidden = !labels.length;
+    labels.forEach(function (L, i) {
+      var b = btns[i].firstChild;
+      b.setAttribute('data-repo-id', L.id);
+      b.setAttribute('data-find', i);
+      b.textContent = L.said;
+      b.style.left = L.box[0].toFixed(1) + 'px';
+      b.style.top = L.box[1].toFixed(1) + 'px';
+      b.style.width = (L.box[2] - L.box[0]).toFixed(1) + 'px';
+      b.style.height = (L.box[3] - L.box[1]).toFixed(1) + 'px';
+    });
+  }
+
+  function moveFinds() {
+    var y = mode === 'pinned' ? -cam : 0;
+    finds.style.transform = y ? 'translate3d(0,' + y.toFixed(1) + 'px,0)' : '';
+  }
+
+  /* Light the lantern over label i, from the final view where the labels live. */
+  function lightFind(i) {
+    var L = labels[i];
+    if (!L || mode !== 'pinned') return;
+    var camEnd = KEY_CAM[KEY_CAM.length - 1] * VH;
+    lan.inside = true;
+    lan.tx = L.x;
+    lan.ty = L.y - camEnd;
+    lan.ta = 1;
+    kick();
+  }
+
+  finds.addEventListener('focusin', function (e) {
+    var b = e.target.closest('[data-find]');
+    if (!b) return;
+    focusedFind = +b.getAttribute('data-find');
+    if (mode === 'pinned' && progress < .9) {
+      try { win.scrollTo({ top: trackTop + trackLen * .97, behavior: 'instant' }); }
+      catch (err) { win.scrollTo(0, trackTop + trackLen * .97); }
+    }
+    lightFind(focusedFind);
+  });
+  finds.addEventListener('focusout', function () {
+    focusedFind = -1;
+    if (mode !== 'pinned') return;
+    lan.inside = false;
+    lan.tx = lan.hx;
+    lan.ty = lan.hy;
+    lan.ta = LAN_IDLE;
+    kick();
+  });
+  /* The stage clips; it must never be scrolled by a focused child, or the scene slides. */
+  stage.addEventListener('scroll', function () {
+    if (stage.scrollTop || stage.scrollLeft) { stage.scrollTop = 0; stage.scrollLeft = 0; }
+  });
 
   function makeFragments() {
     var rand = Necro.rng('descent-fragments');
@@ -1246,6 +1326,7 @@
       layerY = cam;
       layer.style.transform = 'translate3d(0,' + (-cam).toFixed(1) + 'px,0)';
     }
+    moveFinds();
   }
 
   function gauge(p) {
@@ -1333,7 +1414,10 @@
   /* Keyboard users reaching the button mid-scene are taken to the end, where it is visible. */
   if (cta) {
     cta.addEventListener('focus', function () {
-      if (mode === 'pinned' && progress < .9) win.scrollTo(0, trackTop + trackLen * .97);
+      /* Instant: the page scrolls smoothly, and a slow glide would show the button half-faded. */
+      if (mode !== 'pinned' || progress >= .9) return;
+      try { win.scrollTo({ top: trackTop + trackLen * .97, behavior: 'instant' }); }
+      catch (err) { win.scrollTo(0, trackTop + trackLen * .97); }
     });
   }
 
@@ -1351,6 +1435,7 @@
       r.y = NaN;
     });
     if (layer) layer.style.transform = '';
+    finds.style.transform = '';
     layerY = NaN;
     stage.style.cursor = '';
     cursorOn = false;
