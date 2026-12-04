@@ -55,6 +55,20 @@ def create_app(settings=None, *, session_factory=None, clock=None, github_transp
             from necromancer.db.session import init_db
 
             await run_in_threadpool(init_db)
+            if os.environ.get("NECRO_NO_WARM", "") not in ("1", "true", "yes"):
+                # Load the embedding model in the background, so the first
+                # visitor's search does not wait ten seconds for it.
+                import threading
+
+                def _warm():
+                    try:
+                        from necromancer.api import services
+
+                        services.call("search", "warm")
+                    except Exception as exc:  # search simply stays cold
+                        logger.warning("Could not warm the search model: {}", type(exc).__name__)
+
+                threading.Thread(target=_warm, name="necro-warm", daemon=True).start()
         logger.info("Necromancer API {} ready (contributions {})", __version__,
                     "on" if ctx.contributions_enabled else "off")
         yield

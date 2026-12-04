@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from necromancer.db.models import ELIGIBLE_STATUSES, DailyFeed, Domain, Repo, RepoStatus
-from necromancer.export.text import clip, plain_sentence, prose_paragraphs, strip_inline
+from necromancer.export.text import strip_emoji, clip, plain_sentence, prose_paragraphs, strip_inline
 
 EXCERPT_MAX = 320
 MAX_TOPICS = 8
@@ -123,13 +123,39 @@ def epitaph(repo: Repo) -> str:
     return plain_sentence(paras[0], name=name) if paras else ""
 
 
+def _words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", strip_emoji(text or "").lower())
+
+
 def excerpt(repo: Repo) -> str:
-    """The first real prose paragraph of the README, markup stripped, at most 320 characters."""
+    """The first real prose of the README that adds something to the epitaph.
+
+    Many READMEs open by repeating the description. Showing the same sentence
+    twice on a card helps nobody, so a paragraph that only repeats the epitaph
+    is skipped, and a paragraph that starts with it loses that opening.
+    """
     hand = curated().get((repo.full_name or "").lower())
     if hand and hand.get("excerpt") is not None:
         return hand["excerpt"]
-    paras = prose_paragraphs(repo.readme)
-    return clip(paras[0], EXCERPT_MAX) if paras else ""
+    said = _words(epitaph(repo))
+    for para in prose_paragraphs(repo.readme)[:4]:
+        # Emphasis marks and quotes wrapped round a whole paragraph are decoration.
+        para = strip_emoji(para).strip().strip('_*"“” ').strip()
+        words = _words(para)
+        if not words:
+            continue
+        if said:
+            new_words = [w for w in words if w not in set(said)]
+            if len(new_words) < max(4, len(words) // 4):
+                continue  # says nothing the epitaph did not
+            if words[: len(said)] == said:
+                # Drop the repeated opening sentence, keep what follows.
+                rest = re.split(r"(?<=[.!?])\s+", para, maxsplit=1)
+                para = rest[1].strip() if len(rest) == 2 else ""
+                if len(para) < 40:
+                    continue
+        return clip(para, EXCERPT_MAX)
+    return ""
 
 
 def _name_words(name: str) -> list[str]:
