@@ -70,9 +70,11 @@ def draw(path, boxes, arrows, *, size, title=None, legend=("step", "new", "store
                                      linestyle="--" if style == "dashed" else "-", zorder=1,
                                      shrinkA=1.5, shrinkB=1.5))
         if label:
+            # Sit the label beside the arrow, not on top of it.
             mx, my = (start[0] + end[0]) / 2, (start[1] + end[1]) / 2
-            ax.text(mx, my, label, fontsize=7.4, color=LINE, ha="center", va="center", zorder=4,
-                    bbox=dict(fc="white", ec="none", pad=1.2))
+            sideways = abs(end[0] - start[0]) >= abs(end[1] - start[1])
+            lx, ly = (mx, my + 0.17) if sideways else (mx + 0.3, my)
+            ax.text(lx, ly, label, fontsize=7.4, color=LINE, ha="center", va="center", zorder=4)
 
     xs = [g[0] for g in geo.values()] + [g[0] + g[2] for g in geo.values()]
     ys = [g[1] for g in geo.values()] + [g[1] + g[3] for g in geo.values()]
@@ -131,19 +133,19 @@ def contribution(out):
         "find": (1, 0, "Find a project\nunder 5,000 stars", "new"),
         "mark": (2, 0, "Mark it\none of five labels", "new"),
         "pending": (3, 0, "Pending", "store"),
+        "own": (2, 1, "Your own project\nneeds two looks", "new"),
         "look": (3, 1, "Second look\nsomeone else labels it\nwithout seeing yours", "new"),
-        "agree": (2, 2, "Same side\nof the line", "step"),
-        "differ": (3, 2, "Different side", "step"),
-        "own": (1, 1, "Your own project?\nNeeds two looks", "step"),
-        "confirmed": (2, 3, "Confirmed\ncounts toward medals,\njoins the pool", "out"),
-        "disputed": (3, 3, "Disputed\nanother look,\nor a maintainer decides", "store"),
+        "confirmed": (2, 2, "Confirmed\ncounts toward medals,\nfills in the verdict", "out"),
+        "agree": (3, 2, "Same side\nof the line?", "new"),
+        "maint": (2, 3, "A maintainer decides\nafter five looks, or if a\nmodel already disagreed", "new"),
+        "disputed": (3, 3, "Disputed\nmore looks until one\nside leads by two", "store"),
     }
     arrows = [
         ("sign", "find"), ("find", "mark"), ("mark", "pending"), ("pending", "look"),
-        ("look", "agree"), ("agree", "confirmed", "yes"), ("agree", "disputed", "no"),
-        ("own", "look", None, "dashed"),
+        ("own", "look", None, "dashed"), ("look", "agree"),
+        ("agree", "confirmed", "yes"), ("agree", "disputed", "no"), ("disputed", "maint"),
     ]
-    return draw(out / "contribution.png", boxes, arrows, size=(8.6, 5.4), legend=("step", "new", "store", "out"))
+    return draw(out / "contribution.png", boxes, arrows, size=(8.6, 5.6), legend=("new", "store", "out"))
 
 
 def site_modes(out):
@@ -151,9 +153,9 @@ def site_modes(out):
         "db": (0, 0, "Database", "store"),
         "export": (1, 0, "necromancer daily\nscore, pick, export", "new"),
         "files": (2, 0, "repos.js + pool.js\nfeed.xml, sitemap.xml", "store"),
-        "static": (3, 0, "Static host\nGitHub Pages or any other", "out"),
-        "serve": (1, 1, "necromancer serve\nAPI + the site in one", "new"),
-        "api": (2, 1, "/api/search, /api/feed,\n/api/stats, /api/domains", "new"),
+        "static": (3, 0, "Static host\nGitHub Pages\nor any other", "out"),
+        "serve": (0, 1, "necromancer serve\nAPI + the site in one", "new"),
+        "api": (1, 1, "/api/search, /api/feed, /api/stats, /api/domains", "new", 2),
         "page": (3, 1, "The page\nstatic data first,\nAPI when it is set", "out"),
     }
     arrows = [("db", "export"), ("export", "files"), ("files", "static"), ("static", "page"),
