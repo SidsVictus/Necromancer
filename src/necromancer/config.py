@@ -50,6 +50,44 @@ class Settings(BaseSettings):
     archivist_model: str = "nvidia/nemotron-3-super-120b-a12b"
     archivist_provider: str = "nim"  # Nemotron 3 Super primary (Kimi K3 429s on every request)
 
+    # Sampling: every (language, star bucket, last-push stratum) cell is drawn
+    # separately, so quiet old projects get in as well as busy ones.
+    sample_star_buckets: str = "10..50,50..200,200..1000,1000..5000"
+    # name:newest_days:oldest_days (blank oldest = no limit)
+    sample_push_strata: str = "fresh:0:90,recent:90:365,quiet:365:1095,dormant:1095:"
+
+    # Daily picks
+    feed_picks_per_day: int = 6          # one lead and five more
+    feed_shelf_size: int = 6             # projects shown per domain shelf
+    feed_schedule_days: int = 14         # how many days ahead the static site is given
+
+    # Static site export
+    frontend_dir: Path = Path("./FRONTEND")
+    site_url: str = "https://sidsvictus.github.io/Necromancer/"
+
+    # API server
+    api_host: str = "127.0.0.1"
+    api_port: int = 8000
+    api_cors_origins: str = ""           # comma-separated; blank = same origin only
+    api_rate_limit_per_minute: int = 90  # per visitor, all endpoints
+    api_search_limit_per_minute: int = 30
+    public_base_url: str = "http://127.0.0.1:8000"
+
+    # Sign-in (GitHub OAuth app) and sessions. Blank = contributions are off.
+    github_oauth_client_id: str = ""
+    github_oauth_client_secret: str = ""
+    session_secret: str = ""
+    session_days: int = 30
+    dev_login: bool = False              # local testing only: sign in without GitHub
+
+    # Contributions
+    contrib_max_stars: int = 5000
+    contrib_daily_limit: int = 30
+    contrib_new_account_daily_limit: int = 10
+    contrib_new_account_days: int = 30   # a GitHub account younger than this counts as new
+    contrib_min_account_age_days: int = 7
+    contrib_terms_version: str = "2026-12-05"
+
     # App
     env: str = "development"
     log_level: str = "INFO"
@@ -57,6 +95,35 @@ class Settings(BaseSettings):
     @property
     def github_token_list(self) -> list[str]:
         return [t.strip() for t in self.github_tokens.split(",") if t.strip()]
+
+    @property
+    def star_bucket_list(self) -> list[tuple[int, int]]:
+        out = []
+        for part in self.sample_star_buckets.split(","):
+            lo, _, hi = part.strip().partition("..")
+            if lo and hi:
+                out.append((int(lo), int(hi)))
+        return out
+
+    @property
+    def push_strata_list(self) -> list[tuple[str, int, int | None]]:
+        """[(name, newest_days_ago, oldest_days_ago or None)]"""
+        out = []
+        for part in self.sample_push_strata.split(","):
+            bits = part.strip().split(":")
+            if len(bits) == 3 and bits[0]:
+                out.append((bits[0], int(bits[1] or 0), int(bits[2]) if bits[2] else None))
+        return out
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.api_cors_origins.split(",") if o.strip()]
+
+    @property
+    def contributions_enabled(self) -> bool:
+        return bool(self.session_secret) and (
+            self.dev_login or bool(self.github_oauth_client_id and self.github_oauth_client_secret)
+        )
 
 
 settings = Settings()
