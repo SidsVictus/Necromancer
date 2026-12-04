@@ -128,8 +128,10 @@ class Settings(BaseSettings):
 
     @property
     def contributions_enabled(self) -> bool:
+        # dev_login only counts on a development machine, never in production.
+        dev = self.dev_login and self.env == "development"
         return bool(self.session_secret) and (
-            self.dev_login or bool(self.github_oauth_client_id and self.github_oauth_client_secret)
+            dev or bool(self.github_oauth_client_id and self.github_oauth_client_secret)
         )
 
 
