@@ -1,10 +1,18 @@
 /* ==========================================================================
    The Dig (parked contribute page)
    Find a project, mark it with one of the five labels, put it on the cart,
-   raise the cart, collect medals. Nothing leaves the browser: the cart and
-   the running total live in localStorage under one key. The only network
-   call is to the public GitHub API, and only when the visitor presses Find
-   for a project that is not in the sample data.
+   raise the cart, collect medals.
+
+   Two modes, chosen once at load:
+   - live: GET /api/me on this origin answers with contributions switched on.
+     Finding goes through /api/lookup, raising through /api/contributions,
+     medals and counts come from /api/me, and there is a second look, a pile
+     and an account section. The cart waits in localStorage per login.
+   - preview: no API (file://, a static host) or contributions are off.
+     Exactly the original mock: the cart and the running total live in
+     localStorage under one key, and the only network call is to the public
+     GitHub API when the visitor presses Find for a project not in the sample.
+   Anything that came from a server is escaped or set as text, never as HTML.
    ========================================================================== */
 (function () {
   'use strict';
@@ -36,9 +44,15 @@
   var mq = win.matchMedia ? win.matchMedia('(prefers-reduced-motion: reduce)') : null;
   function reduced() { return typeof N.reduced === 'boolean' ? N.reduced : !!(mq && mq.matches); }
   function $(id) { return doc.getElementById(id); }
+  function noop() {}
   function nameHTML(full) {
-    var cut = String(full).indexOf('/');
+    full = String(full == null ? '' : full);
+    var cut = full.indexOf('/');
     return cut > -1 ? '<span>' + esc(full.slice(0, cut)) + '/</span>' + esc(full.slice(cut + 1)) : esc(full);
+  }
+  function setTone(el, tone) {
+    if (tone) el.setAttribute('data-tone', tone);
+    else el.removeAttribute('data-tone');
   }
 
   /* ------------------------------------------------------------------------
@@ -93,7 +107,7 @@
   ];
 
   /* ------------------------------------------------------------------------
-     Copy
+     Copy (preview first, then what only the live page says)
      ------------------------------------------------------------------------ */
 
   var MSG = {
@@ -125,24 +139,123 @@
     },
     progZero: 'Nothing raised yet. One gets you <b>First Shovel</b>.',
     prog: function (n, m, next) { return 'You have raised <b>' + fmt.num(n) + '</b>. ' + fmt.num(m) + ' more to ' + next + '.'; },
-    progMax: function (n) { return 'You have raised <b>' + fmt.num(n) + '</b>. There are no more medals, which has never stopped anyone.'; }
+    progMax: function (n) { return 'You have raised <b>' + fmt.num(n) + '</b>. There are no more medals, which has never stopped anyone.'; },
+    medalNote: 'Kept in this browser for now — accounts come later'
   };
 
+  var LIVE = {
+    signInFirst: 'Sign in first, then we will go and ask GitHub.',
+    alreadyMarked: function (l) { return 'You marked this one already, as ' + l + '.'; },
+    tagInPool: 'Already in the pool',
+    tagNew: 'New to us',
+    tagYours: 'Yours',
+    ownForced: 'GitHub says it is yours, so it gets checked twice',
+    notePlain: 'Notes are plain words: no links, no markup.',
+    cartFull: 'That is a full cart. Raise these before adding more.',
+    poolSame: function (l) { return 'We had it down as ' + l + ' too.'; },
+    poolSide: function (l) { return 'We had it down as ' + l + '. Close enough: same side of the line.'; },
+    poolDiff: function (l) { return 'We had it down as ' + l + '. One of you is wrong, and we would like to know which.'; },
+    poolNone: 'Nobody has said what state this one is in yet. You got there first.',
+    left: function (n, of) { return n + ' of ' + of + ' left today'; },
+    cartLeft: function (n) { return n > 0 ? n + ' left today' : 'None left today — more tomorrow'; },
+    overLeft: function (n) { return 'Only ' + n + ' left today — the rest wait on the cart'; },
+    cartSignIn: 'Sign in to fill it',
+    raising: 'Raising',
+    raisedRest: 'Each one waits for somebody else to agree before it counts.',
+    raisedLeft: function (n) { return n > 0 ? n + ' left today — they are in your pile below' : 'That was today’s last — they are in your pile below'; },
+    notRaised: 'Not raised',
+    keptOn: function (n) { return n === 1 ? 'One stays on the cart to try again later' : n + ' stay on the cart to try again later'; },
+    signInCart: 'Sign in first. The cart will wait.',
+    expired: 'Your session ran out. Sign in again; the cart will wait for you.',
+    termsFirst: 'The terms come first. Nothing was sent.',
+    offNow: 'Contributions were just switched off on this server. Nothing was sent.',
+    network: 'Could not reach the server. Nothing was sent; try again in a moment.',
+    odd: 'The server gave an answer we did not understand. Try again in a moment.',
+    slowDown: function (s) { return 'Too many requests at once. Try again in ' + s + (s === 1 ? ' second.' : ' seconds.'); },
+    signedOut: 'Signed out. Your cart stays in this browser until you come back.',
+    termsNote: 'One thing first: read and accept the contributor terms.',
+    termsBtn: 'Read the terms',
+    banned: 'This account is not allowed to contribute.',
+    signOut: 'Sign out',
+    devBad: 'Letters, digits and dashes only, as on GitHub.',
+    lookOut: 'Sign in, and we will hand you one.',
+    lookIdle: 'Ready when you are.',
+    lookEmpty: 'Nothing is waiting for a second look. Everybody’s finds have been checked, which will not last.',
+    lookLeft: function (n) { return n === 1 ? '1 look left today' : n + ' looks left today'; },
+    lookAgreeDone: 'Same side as the first digger. That label counts now.',
+    lookAgreeWait: 'Same side as the first digger. It still wants another pair of eyes.',
+    lookAgreeDisputed: 'Same side as the first digger. It is still disputed, so it waits for more looks.',
+    lookDisagree: 'You see it differently. It waits for more looks, or for a maintainer.',
+    lookSettledAgainst: 'That settles it. The first label was overturned.',
+    lookAgain: 'Ask again',
+    progOut: 'Sign in and the counting starts.',
+    progZero: 'Nothing confirmed yet. One gets you <b>First Shovel</b>.',
+    prog: function (n, m, next) { return 'You have <b>' + fmt.num(n) + '</b> confirmed. ' + fmt.num(m) + ' more to ' + next + '.'; },
+    progMax: function (n) { return 'You have <b>' + fmt.num(n) + '</b> confirmed. There are no more medals, which has never stopped anyone.'; },
+    need: function (n) { return fmt.num(n) + ' confirmed'; },
+    medalNote: 'A label counts once somebody else has checked it',
+    states: { pending: 'Waiting for a look', confirmed: 'Confirmed', disputed: 'Disputed', rejected: 'Overturned', withdrawn: 'Withdrawn' },
+    looks: function (got, need) { return got + ' of ' + need + (need === 1 ? ' look' : ' looks'); },
+    pileCount: function (n) { return n === 1 ? '1 raised' : fmt.num(n) + ' raised'; },
+    pileFail: 'Could not load your pile just now.',
+    deleted: function (labels, looks) {
+      function count(n, one, many) { return n === 1 ? 'one ' + one : fmt.num(n) + ' ' + many; }
+      var kept = [];
+      if (labels) kept.push(count(labels, 'label', 'labels'));
+      if (looks) kept.push(count(looks, 'second look', 'second looks'));
+      if (!kept.length) return 'Your account is gone. There was nothing else of yours to keep.';
+      var list = kept.join(' and ');
+      return 'Your account is gone. Your ' + list.replace(/^one /, '') + (labels + looks === 1 ? ' stays' : ' stay') +
+        ', with nothing tying ' + (labels + looks === 1 ? 'it' : 'them') + ' to you.';
+    },
+    termsBad: 'These are not the terms the server expects. Reload the page and read them again.',
+    termsLoadFail: 'Could not load the terms here. Read them on their own page, then come back.'
+  };
+
+  var MAX_BATCH = 25;
+  /* Refusals worth another try later: those items stay on the cart. */
+  var RETRY = { daily_limit: 1, unchecked: 1, github_busy: 1, github_unreachable: 1, github_failed: 1, lookup_unavailable: 1, rate_limited: 1 };
+  var NOTE_BAD = /<\s*[a-zA-Z\/!?]|&[a-zA-Z#][a-zA-Z0-9]*;|https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|io|ru|xyz|top|info)\b/i;
+
   /* ------------------------------------------------------------------------
-     Storage: one namespaced key, { cart: [...], total: n }
+     Storage
+     preview: one key, { cart: [...], total: n }
+     live:    one key per login, { cart: [...] }; medals already celebrated per login
      ------------------------------------------------------------------------ */
 
-  var KEY = 'necromancer.dig.v1';
-  var store = { cart: [], total: 0 };
-  try {
-    var saved = JSON.parse(win.localStorage.getItem(KEY) || 'null');
+  var PREVIEW_KEY = 'necromancer.dig.v1';
+  var LIVE_KEY = 'necromancer.dig.live.v1.';
+  var MEDAL_KEY = 'necromancer.dig.medals.v1.';
+
+  function readJSON(key) {
+    try { return JSON.parse(win.localStorage.getItem(key) || 'null'); } catch (e) { return null; }
+  }
+  function writeJSON(key, value) {
+    try { win.localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* private mode: keep going in memory */ }
+  }
+  function forget(key) {
+    try { win.localStorage.removeItem(key); } catch (e) { /* ignore */ }
+  }
+  function cleanCart(list) {
+    return Array.isArray(list) ? list.filter(function (c) { return c && c.full_name && LABELS[c.label]; }) : [];
+  }
+
+  var store = { cart: [], total: 0 };   // the active cart (and the preview total)
+  var storeKey = null;                  // where save() writes; null means nowhere
+
+  function useStore(key) {
+    storeKey = key;
+    store = { cart: [], total: 0 };
+    if (!key) return;
+    var saved = readJSON(key);
     if (saved && typeof saved === 'object') {
-      if (Array.isArray(saved.cart)) store.cart = saved.cart.filter(function (c) { return c && c.full_name && LABELS[c.label]; });
-      if (isFinite(+saved.total) && +saved.total >= 0) store.total = Math.floor(+saved.total);
+      store.cart = cleanCart(saved.cart);
+      if (key === PREVIEW_KEY && isFinite(+saved.total) && +saved.total >= 0) store.total = Math.floor(+saved.total);
     }
-  } catch (e) { /* private mode or blocked storage: keep going in memory */ }
+  }
   function save() {
-    try { win.localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* ignore */ }
+    if (!storeKey) return;
+    writeJSON(storeKey, storeKey === PREVIEW_KEY ? store : { cart: store.cart });
   }
   function inCart(full) {
     var f = String(full).toLowerCase();
@@ -175,10 +288,12 @@
   var mineNote = $('mine-note');
   var addBtn = $('add-btn');
   var skipBtn = $('skip-btn');
+  var markMsg = $('mark-msg');
 
   var cartList = $('cart-list');
   var cartEmpty = $('cart-empty');
   var cartCount = $('cart-count');
+  var cartLeft = $('cart-left');
   var cartActions = $('cart-actions');
   var cartStatus = $('cart-status');
   var raiseBtn = $('raise-btn');
@@ -191,11 +306,15 @@
   var medalLine = $('medal-line');
   var medalMeter = $('medal-meter');
   var medalStatus = $('medal-status');
+  var medalNote = $('medal-note');
   var previewOpts = $('preview-opts');
 
+  var mode = null;         // 'preview' or 'live', once decided
+  var me = null;           // the last GET /api/me answer (live)
+  var csrf = '';
   var current = null;      // the project on the bench
   var choice = null;       // the chosen label value
-  var token = 0;           // guards against late GitHub answers
+  var token = 0;           // guards against late answers
 
   /* ------------------------------------------------------------------------
      Messages
@@ -203,8 +322,11 @@
 
   function say(text, tone) {
     statusEl.textContent = text || '';
-    if (tone) statusEl.setAttribute('data-tone', tone);
-    else statusEl.removeAttribute('data-tone');
+    setTone(statusEl, tone);
+  }
+  function markSay(text) { markMsg.textContent = text || ''; }
+  function cartNote(text, tone) {
+    cartStatus.innerHTML = '<p class="cart__note"' + (tone ? ' data-tone="' + tone + '"' : '') + '>' + esc(text) + '</p>';
   }
 
   /* ------------------------------------------------------------------------
@@ -215,6 +337,7 @@
   var NAME = '[A-Za-z0-9._-]{1,100}';
   var RE_URL = new RegExp('^(?:https?:\\/\\/)?(?:www\\.)?github\\.com\\/(' + OWNER + ')\\/(' + NAME + ')(?:\\/.*|[?#].*)?$', 'i');
   var RE_PAIR = new RegExp('^(' + OWNER + ')\\/(' + NAME + ')$');
+  var RE_LOGIN = new RegExp('^' + OWNER + '$');
 
   function parse(raw) {
     var s = String(raw || '').trim();
@@ -257,7 +380,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     Project records (sample, GitHub, or unreachable)
+     Project records (sample, GitHub, the server, or unreachable)
      ------------------------------------------------------------------------ */
 
   function licenceOf(spdx) {
@@ -285,6 +408,38 @@
       readme: '', readmeState: 'wait', ai: null,
       state: (j.stargazers_count || 0) > 5000 ? 'blocked' : 'found', later: false
     };
+  }
+
+  /* The facts the server sends (lookup and second look share the shape). */
+  function fromFacts(r) {
+    r = r || {};
+    var full = String(r.full_name || '');
+    var readme = cleanReadme(r.readme_start || '');
+    var known = r.stars != null;
+    return {
+      full_name: full, url: 'https://github.com/' + full,
+      description: r.description || '', stars: known ? +r.stars || 0 : null, language: r.language || '',
+      created: r.created || null, pushed: r.last_push || null, licence: known ? licenceOf(r.license) : null,
+      archived: !!r.archived, readme: readme, readmeState: readme ? 'ok' : 'none',
+      ai: null, state: 'found', later: false
+    };
+  }
+
+  function fromLookup(body) {
+    var rec = fromFacts(body.repo);
+    var pool = body.pool || {};
+    rec.ai = pool.status || null;
+    rec.inPool = !!pool.in_pool;
+    rec.own = !!body.own;
+    if (!body.allowed) {
+      rec.state = 'blocked';
+      rec.verdict = body.refusal && body.refusal.message ? body.refusal.message : '';
+    } else if (pool.already_marked) {
+      rec.state = 'blocked';
+      var l = LABELS[pool.already_marked];
+      rec.verdict = LIVE.alreadyMarked(l ? l.name : String(pool.already_marked));
+    }
+    return rec;
   }
 
   function unreachable(p) {
@@ -326,7 +481,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     GitHub (public API, no token, 6 second timeout)
+     GitHub (preview only: public API, no token, 6 second timeout)
      ------------------------------------------------------------------------ */
 
   function getJSON(url, accept) {
@@ -363,11 +518,11 @@
         if (mine !== token || current !== rec) return;
         rec.readme = cleanReadme(text);
         rec.readmeState = rec.readme ? 'ok' : 'none';
-        paintReadme(rec);
+        paintReadme(rec, specimen);
       }, function (err) {
         if (mine !== token || current !== rec) return;
         rec.readmeState = err.kind === '404' ? 'none' : 'later';
-        paintReadme(rec);
+        paintReadme(rec, specimen);
       });
     }, function (err) {
       if (mine !== token) return;
@@ -382,11 +537,75 @@
   }
 
   /* ------------------------------------------------------------------------
+     The API (live only). Same origin, the session cookie rides along, and
+     every state-changing call carries the CSRF token from GET /api/me.
+     Errors come back as Error objects with status, code and retryAfter.
+     ------------------------------------------------------------------------ */
+
+  function cookie(name) {
+    var m = new RegExp('(?:^|; )' + name + '=([^;]*)').exec(doc.cookie || '');
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+
+  function apiError(status, code, message, retryAfter) {
+    var e = new Error(message || code);
+    e.status = status;
+    e.code = code;
+    e.retryAfter = retryAfter || 0;
+    return e;
+  }
+
+  function call(method, url, body, retried) {
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = win.setTimeout(function () { if (ctrl) ctrl.abort(); }, 15000);
+    var headers = { Accept: 'application/json' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (method !== 'GET') headers['X-CSRF-Token'] = csrf || cookie('necro_csrf');
+    return fetch(url, {
+      method: method, headers: headers, credentials: 'same-origin', cache: 'no-store',
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (res) {
+      win.clearTimeout(timer);
+      var type = res.headers.get('content-type') || '';
+      var wait = parseInt(res.headers.get('retry-after') || '0', 10) || 0;
+      if (type.indexOf('application/json') < 0) throw apiError(res.status, 'not_json', '', wait);
+      return res.json().then(function (json) {
+        if (res.ok) return json;
+        var err = json && json.error ? json.error : {};
+        throw apiError(res.status, err.code || 'error', err.message || '', wait);
+      }, function () { throw apiError(res.status, 'not_json', '', wait); });
+    }, function () {
+      win.clearTimeout(timer);
+      throw apiError(0, 'network', '');
+    }).catch(function (e) {
+      /* A stale token (the session changed in another tab): fetch a fresh one and try once more. */
+      if (e.status === 403 && e.code === 'csrf' && !retried) {
+        return refreshMe().then(function () { return call(method, url, body, true); });
+      }
+      throw e;
+    });
+  }
+
+  /* What to tell people about a failed call. Also reacts to an expired session or a ban. */
+  function explain(err) {
+    if (!err || err.code === 'network') return LIVE.network;
+    if (err.status === 401) { signedOutNow(LIVE.expired); return LIVE.expired; }
+    if (err.code === 'banned') { applyBanned(); return LIVE.banned; }
+    if (err.code === 'contributions_off') return LIVE.offNow;
+    if (err.code === 'rate_limited') return LIVE.slowDown(err.retryAfter || 30);
+    if (err.code === 'not_json' || !err.message) return LIVE.odd;
+    return err.message;
+  }
+
+  function signedIn() { return !!(me && me.signed_in && me.user); }
+
+  /* ------------------------------------------------------------------------
      I. Find it
      ------------------------------------------------------------------------ */
 
   function find(raw) {
-    token++;   // forget any GitHub answer still on its way
+    token++;   // forget any answer still on its way
     form.classList.remove('is-busy');
     hideMatches();
     var p = parse(raw);
@@ -394,9 +613,31 @@
     if (p.kind === 'invalid') { clearBench(); say(MSG.notGithub, 'warn'); return; }
     if (p.kind === 'word') { clearBench(); showMatches(p.q); return; }
     if (inCart(p.full)) { clearBench(); say(MSG.already, 'warn'); return; }
+    if (mode === 'live') { lookUp(p); return; }
     var r = sampleRepo(p.full);
     if (r) { present(fromSample(r)); return; }
     askGitHub(p);
+  }
+
+  /* Live: the server asks GitHub, checks the rules and says whether it is in the pool. */
+  function lookUp(p) {
+    if (!signedIn()) { clearBench(); say(LIVE.signInFirst, 'warn'); return; }
+    var mine = ++token;
+    form.classList.add('is-busy');
+    say(MSG.asking(p.full), 'busy');
+    present(loadingRecord(p), { quiet: true });
+    call('GET', '/api/lookup?repo=' + encodeURIComponent(p.full)).then(function (body) {
+      if (mine !== token) return;
+      form.classList.remove('is-busy');
+      if (!body || !body.repo) { clearBench(); say(LIVE.odd, 'warn'); return; }
+      if (inCart(body.repo.full_name)) { clearBench(); say(MSG.already, 'warn'); return; }
+      present(fromLookup(body));
+    }, function (err) {
+      if (mine !== token) return;
+      form.classList.remove('is-busy');
+      clearBench();
+      say(explain(err), 'warn');
+    });
   }
 
   form.addEventListener('submit', function (e) {
@@ -452,7 +693,7 @@
   });
 
   /* ------------------------------------------------------------------------
-     The specimen sheet
+     The specimen sheet (used by Find and by the second look)
      ------------------------------------------------------------------------ */
 
   function fact(label, valueHTML, cls, aside) {
@@ -460,39 +701,41 @@
       (aside ? '<dd class="fact__aside">' + aside + '</dd>' : '') + '</div>';
   }
 
-  function present(rec, opts) {
-    opts = opts || {};
-    current = rec;
-    resetMark();
-
+  function sheetHTML(rec, nameId) {
     var waiting = rec.state === 'loading';
     var later = rec.state === 'offline';
     var pending = waiting ? '<span class="fact__val--wait">…</span>' : later ? '<span class="fact__val--faint">—</span>' : null;
+    var dash = '<span class="fact__val--faint">—</span>';
 
-    var stars = pending || '<span' + (rec.state === 'blocked' ? ' class="fact__val--ember"' : '') + '>' + fmt.num(rec.stars) + '</span>';
+    var stars = pending || (rec.stars == null ? dash : '<span' + (rec.state === 'blocked' ? ' class="fact__val--ember"' : '') + '>' + fmt.num(rec.stars) + '</span>');
     var lang = pending || (rec.language
       ? '<span class="lang-dot" data-lang="' + esc(rec.language) + '"></span>' + esc(rec.language)
       : '<span class="fact__val--faint">Not stated</span>');
-    var born = pending || (rec.created ? fmt.year(rec.created) : '<span class="fact__val--faint">—</span>');
+    var born = pending || (rec.created ? esc(fmt.year(rec.created)) : dash);
     var since = rec.pushed ? fmt.since(rec.pushed) : null;
-    var touched = pending || (since ? '<span' + (since.dormant ? ' class="fact__val--ember"' : '') + '>' + esc(since.label) + '</span>' : '<span class="fact__val--faint">—</span>');
-    var lic = pending || (rec.licence ? '<span' + (rec.licence.faint ? ' class="fact__val--faint"' : '') + '>' + esc(rec.licence.text) + '</span>' : '<span class="fact__val--faint">—</span>');
+    var touched = pending || (since ? '<span' + (since.dormant ? ' class="fact__val--ember"' : '') + '>' + esc(since.label) + '</span>' : dash);
+    var lic = pending || (rec.licence ? '<span' + (rec.licence.faint ? ' class="fact__val--faint"' : '') + '>' + esc(rec.licence.text) + '</span>' : dash);
 
     var desc = rec.description
       ? '<p class="specimen__desc">' + esc(rec.description) + '</p>'
       : (waiting || later ? '' : '<p class="specimen__desc specimen__desc--none">No description</p>');
 
-    specimen.setAttribute('data-state', rec.state);
-    specimen.innerHTML =
-      '<header class="specimen__bar">' +
+    var tags = (rec.archived ? '<span class="tag">Archived on GitHub</span>' : '') +
+      (rec.inPool === true ? '<span class="tag tag--quiet">' + LIVE.tagInPool + '</span>' : '') +
+      (rec.inPool === false ? '<span class="tag tag--quiet">' + LIVE.tagNew + '</span>' : '') +
+      (rec.own ? '<span class="tag tag--quiet">' + LIVE.tagYours + '</span>' : '');
+
+    var verdict = rec.state === 'blocked' ? (rec.verdict || MSG.tooFamous(rec.stars)) : rec.state === 'offline' ? MSG.offline : '';
+
+    return '<header class="specimen__bar">' +
         '<h3 class="specimen__title">What we can see</h3>' +
         '<a class="btn btn--ghost btn--sm specimen__open" href="' + esc(rec.url) + '" target="_blank" rel="noopener">Open on GitHub</a>' +
       '</header>' +
       '<div class="specimen__main">' +
         '<div class="specimen__ident">' +
-          '<p class="specimen__name" id="specimen-name">' + nameHTML(rec.full_name) + '</p>' +
+          '<p class="specimen__name" id="' + nameId + '" tabindex="-1">' + nameHTML(rec.full_name) + '</p>' +
           desc +
-          '<div class="specimen__tags">' + (rec.archived ? '<span class="tag">Archived on GitHub</span>' : '') + '</div>' +
+          '<div class="specimen__tags">' + tags + '</div>' +
           (rec.state === 'found' || rec.state === 'loading' ? '<div class="specimen__readme" data-readme></div>' : '') +
         '</div>' +
         (later ? '' : '<dl class="specimen__facts">' +
@@ -503,9 +746,17 @@
           fact('Licence', lic) +
         '</dl>') +
       '</div>' +
-      (rec.state === 'blocked' ? '<p class="specimen__verdict">' + esc(MSG.tooFamous(rec.stars)) + '</p>' : '') +
-      (rec.state === 'offline' ? '<p class="specimen__verdict">' + esc(MSG.offline) + '</p>' : '');
-    paintReadme(rec);
+      (verdict ? '<p class="specimen__verdict">' + esc(verdict) + '</p>' : '');
+  }
+
+  function present(rec, opts) {
+    opts = opts || {};
+    current = rec;
+    resetMark();
+
+    specimen.setAttribute('data-state', rec.state);
+    specimen.innerHTML = sheetHTML(rec, 'specimen-name');
+    paintReadme(rec, specimen);
     specimen.hidden = false;
     if (!opts.quiet) {
       specimen.classList.remove('is-new');
@@ -518,15 +769,22 @@
       }
     }
 
-    if (rec.state === 'blocked') { say(MSG.tooFamous(rec.stars), 'sr'); lockMark(true); }
+    if (rec.state === 'blocked') { say(rec.verdict || MSG.tooFamous(rec.stars), 'sr'); lockMark(true); }
     else if (rec.state === 'offline') { say(MSG.offline, 'sr'); lockMark(false); }
     else if (rec.state === 'found') { say(MSG.found(rec.full_name), 'sr'); lockMark(false); }
     else lockMark(true);
+
+    /* The server checks ownership; the tick can add caution, never remove it. */
+    if (rec.own && rec.state === 'found') {
+      mineInput.checked = true;
+      mineInput.disabled = true;
+      mineNote.textContent = LIVE.ownForced;
+    }
     progress();
   }
 
-  function paintReadme(rec) {
-    var box = specimen.querySelector('[data-readme]');
+  function paintReadme(rec, root) {
+    var box = root.querySelector('[data-readme]');
     if (!box) return;
     box.innerHTML = '<p class="specimen__label">Start of the README</p>';
     if (rec.readmeState === 'ok') {
@@ -568,7 +826,9 @@
     labelsEl.classList.remove('has-choice');
     noteInput.value = '';
     mineInput.checked = false;
+    mineInput.disabled = false;
     mineNote.textContent = '';
+    markSay('');
     addBtn.disabled = true;
   }
 
@@ -591,10 +851,15 @@
     if (!current || !choice || markSet.disabled) return;
     var rec = current;
     if (inCart(rec.full_name)) { say(MSG.already, 'warn'); return; }
+    var note = noteInput.value.trim().slice(0, 160);
+    if (mode === 'live') {
+      if (store.cart.length >= MAX_BATCH) { markSay(LIVE.cartFull); return; }
+      if (note && NOTE_BAD.test(note)) { markSay(LIVE.notePlain); noteInput.focus(); return; }
+    }
     var item = {
       full_name: rec.full_name,
       label: choice,
-      note: noteInput.value.trim().slice(0, 160),
+      note: note,
       mine: mineInput.checked,
       later: !!rec.later,
       ai: rec.ai || null,
@@ -616,9 +881,15 @@
   });
 
   function aiLine(item) {
-    var ai = String(item.ai || '').toUpperCase();
-    if (!LABELS[ai]) return MSG.aiNone;
-    return ai === item.label ? MSG.aiSame(LABELS[ai].name) : MSG.aiDiff(LABELS[ai].name);
+    var st = String(item.ai || '').toUpperCase();
+    if (mode === 'live') {
+      if (!LABELS[st]) return LIVE.poolNone;
+      if (st === item.label) return LIVE.poolSame(LABELS[st].name);
+      if (LABELS[st].keep === LABELS[item.label].keep) return LIVE.poolSide(LABELS[st].name);
+      return LIVE.poolDiff(LABELS[st].name);
+    }
+    if (!LABELS[st]) return MSG.aiNone;
+    return st === item.label ? MSG.aiSame(LABELS[st].name) : MSG.aiDiff(LABELS[st].name);
   }
 
   function showReceipt(item) {
@@ -672,6 +943,17 @@
     boneLayer.innerHTML = html;
   }
 
+  function renderAllowance() {
+    if (!raising) raiseBtn.disabled = false;
+    if (mode !== 'live') { cartLeft.textContent = ''; return; }
+    if (!signedIn()) { cartLeft.textContent = store.cart.length ? '' : LIVE.cartSignIn; return; }
+    var a = me.allowance || {};
+    var rem = +a.remaining || 0;
+    cartLeft.textContent = store.cart.length > rem && rem > 0 ? LIVE.overLeft(rem) : LIVE.cartLeft(rem);
+    setTone(cartLeft, rem === 0 ? 'warn' : '');
+    if (!raising) raiseBtn.disabled = rem === 0;   // nothing would go through until tomorrow
+  }
+
   function renderCart(justAdded, keepBones) {
     var cart = store.cart;
     var n = cart.length;
@@ -691,6 +973,7 @@
           (c.later ? '<span class="citem__flag citem__flag--later">details later</span>' : '') +
         '</span>' +
         (c.note ? '<span class="citem__note">' + esc(c.note) + '</span>' : '') +
+        (c.why ? '<span class="citem__why">' + esc(c.why) + '</span>' : '') +
         '</li>';
     }).join('');
     if (justAdded) cartList.scrollTop = cartList.scrollHeight;
@@ -698,6 +981,7 @@
     if (!keepBones) paintBones(justAdded ? n - 1 : Infinity);
     if (justAdded) cartStatus.innerHTML = '';
     $('cart-pill-n').textContent = n;
+    renderAllowance();
     syncPill();
     progress();
   }
@@ -710,7 +994,7 @@
     save();
     renderCart(false);
     renderSuggestions();
-    cartStatus.innerHTML = '<p class="cart__note">' + esc(MSG.removed(gone.full_name)) + '</p>';
+    cartNote(MSG.removed(gone.full_name));
     var next = cartList.querySelectorAll('.citem__remove')[Math.min(i, store.cart.length - 1)];
     if (next) next.focus();
     else input.focus();
@@ -722,11 +1006,21 @@
     save();
     renderCart(false);
     renderSuggestions();
-    cartStatus.innerHTML = '<p class="cart__note">' + esc(MSG.emptied) + '</p>';
+    cartNote(MSG.emptied);
     input.focus();
   });
 
+  /* The bones lift out of the cart, then the cart is drawn as it now is. */
+  function liftBones() {
+    handcart.classList.add('is-raising');
+    win.setTimeout(function () {
+      handcart.classList.remove('is-raising');
+      paintBones(Infinity);
+    }, reduced() ? 0 : 900);
+  }
+
   raiseBtn.addEventListener('click', function () {
+    if (mode === 'live') { raiseLive(); return; }
     var n = store.cart.length;
     if (!n) return;
     var before = store.total;
@@ -735,12 +1029,7 @@
     save();
 
     var fresh = MEDALS.filter(function (m) { return before < m.at && store.total >= m.at; });
-    /* The bones lift out of the cart, then the cart is drawn empty. */
-    handcart.classList.add('is-raising');
-    win.setTimeout(function () {
-      handcart.classList.remove('is-raising');
-      if (!store.cart.length) paintBones(Infinity);
-    }, reduced() ? 0 : 900);
+    liftBones();
 
     renderCart(false, true);
     cartStatus.innerHTML =
@@ -753,6 +1042,81 @@
     renderSuggestions();
     setTotal(store.total, before);
   });
+
+  /* Live: send up to MAX_BATCH; each project succeeds or fails on its own. */
+  var raising = false;
+  function raiseLive() {
+    if (!store.cart.length || raising) return;
+    if (!signedIn()) { cartNote(LIVE.signInCart, 'warn'); return; }
+    if (me.terms && !me.terms.accepted) {
+      openTerms(function (ok) { if (ok) raiseLive(); else cartNote(LIVE.termsFirst, 'warn'); });
+      return;
+    }
+    raising = true;
+    raiseBtn.disabled = true;
+    clearBtn.disabled = true;
+    cartStatus.innerHTML = '<p class="cart__note" data-tone="busy">' + esc(LIVE.raising) + '</p>';
+    var batch = store.cart.slice(0, MAX_BATCH);
+    var items = batch.map(function (c) {
+      return { repo: c.full_name, label: c.label, note: c.note || null, is_owner: !!c.mine };
+    });
+
+    call('POST', '/api/contributions', { items: items }).then(function (res) {
+      var accepted = res.accepted || [];
+      var refused = res.refused || [];
+      var why = {};
+      refused.forEach(function (r) { why[String(r.repo).toLowerCase()] = r; });
+      var keep = [], dropped = [];
+      batch.forEach(function (c) {
+        var r = why[c.full_name.toLowerCase()];
+        if (!r) return;                       // accepted
+        if (RETRY[r.code]) { c.why = r.message; keep.push(c); }
+        else dropped.push(r);
+      });
+      store.cart = keep.concat(store.cart.slice(MAX_BATCH));
+      save();
+
+      if (accepted.length) liftBones();
+      renderCart(false, accepted.length > 0);
+      if (accepted.length && store.cart.length) win.setTimeout(function () { cartEmpty.hidden = true; }, 0);
+
+      var left = typeof res.remaining_today === 'number' ? res.remaining_today : null;
+      var html = '';
+      if (accepted.length) {
+        html += '<div class="raised is-new" tabindex="-1">' +
+          '<p class="raised__line"><span class="raised__n">' + esc(MSG.raised(accepted.length)) + '</span> ' + esc(LIVE.raisedRest) + '</p>' +
+          (left !== null ? '<p class="raised__small">' + esc(LIVE.raisedLeft(left)) + '</p>' : '') +
+          '</div>';
+      }
+      var problems = dropped.concat(refused.filter(function (r) { return RETRY[r.code]; }));
+      if (problems.length) {
+        html += '<div class="refused' + (accepted.length ? '' : ' is-new') + '" tabindex="-1">' +
+          '<p class="refused__head">' + esc(LIVE.notRaised) + '</p><ul class="refused__list">' +
+          problems.map(function (r) {
+            return '<li><span class="refused__name">' + nameHTML(r.repo) + '</span><span class="refused__why">' + esc(r.message) + '</span></li>';
+          }).join('') + '</ul>' +
+          (keep.length ? '<p class="raised__small">' + esc(LIVE.keptOn(keep.length)) + '</p>' : '') +
+          '</div>';
+      }
+      cartStatus.innerHTML = html;
+      var first = cartStatus.querySelector('[tabindex="-1"]');
+      if (first) first.focus({ preventScroll: true });
+      renderSuggestions();
+      refreshMe().then(function () { loadPile(true); }, noop);
+    }, function (err) {
+      var msg = explain(err);
+      if (err.code === 'terms') {
+        if (me.terms) me.terms.accepted = false;
+        openTerms(function (ok) { if (ok) raiseLive(); else cartNote(LIVE.termsFirst, 'warn'); });
+      }
+      cartNote(msg, 'warn');
+    }).then(function () {
+      raising = false;
+      raiseBtn.disabled = false;
+      clearBtn.disabled = false;
+      renderAllowance();
+    });
+  }
 
   /* Phones: the fixed count shows while the cart itself is off screen. */
   var cartVisible = false;
@@ -815,6 +1179,186 @@
   if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(queueProgress);
 
   /* ------------------------------------------------------------------------
+     The second look (live): a project somebody else raised, without their label
+     ------------------------------------------------------------------------ */
+
+  var bench = $('bench');
+  var benchLine = $('bench-line');
+  var benchSmall = $('bench-small');
+  var lookStart = $('look-start');
+  var lookForm = $('look-form');
+  var lookSheet = $('look-sheet');
+  var lookNote = $('look-note');
+  var lookSubmit = $('look-submit');
+  var lookPass = $('look-pass');
+  var lookDone = $('look-done');
+  var lookVerdict = $('look-verdict');
+  var lookAfter = $('look-after');
+  var lookNext = $('look-next');
+  var lookMsg = $('look-msg');
+  var benchParts = Array.prototype.slice.call(bench.querySelectorAll('[data-when]'));
+
+  /* The same five cards as step II, with their own names and ids. */
+  var lookLabels = labelsEl.cloneNode(true);
+  Array.prototype.forEach.call(lookLabels.querySelectorAll('[id]'), function (el) { el.id = 'look-' + el.id; });
+  Array.prototype.forEach.call(lookLabels.querySelectorAll('[aria-labelledby],[aria-describedby]'), function (el) {
+    ['aria-labelledby', 'aria-describedby'].forEach(function (a) {
+      var v = el.getAttribute(a);
+      if (v) el.setAttribute(a, v.split(/\s+/).map(function (id) { return 'look-' + id; }).join(' '));
+    });
+  });
+  lookLabels.setAttribute('aria-label', 'What state is it in?');
+  $('look-labels').appendChild(lookLabels);
+  var lookRadios = Array.prototype.slice.call(lookLabels.querySelectorAll('.lcard__input'));
+  lookRadios.forEach(function (r) { r.name = 'look-label'; r.checked = false; });
+
+  var look = { item: null, skip: [], choice: null, busy: false, state: 'out' };
+
+  function setBench(state) {
+    look.state = state;
+    bench.setAttribute('data-state', state);
+    benchParts.forEach(function (el) {
+      el.hidden = el.getAttribute('data-when').split(' ').indexOf(state) < 0;
+    });
+  }
+  function lookSay(text, tone) {
+    lookMsg.textContent = text || '';
+    setTone(lookMsg, tone);
+  }
+  function looksLeft() {
+    return signedIn() && me.allowance ? LIVE.lookLeft(+me.allowance.looks_remaining || 0) : '';
+  }
+
+  function renderLookShell() {
+    if (!signedIn()) {
+      look.item = null;
+      setBench('out');
+      benchLine.textContent = LIVE.lookOut;
+      benchSmall.textContent = '';
+      return;
+    }
+    if (look.state === 'out') {
+      setBench('idle');
+      benchLine.textContent = LIVE.lookIdle;
+      lookStart.textContent = 'Hand me one';
+    }
+    benchSmall.textContent = looksLeft();
+    if (look.state === 'done') lookAfter.textContent = looksLeft();
+  }
+
+  function resetLookMarks() {
+    look.choice = null;
+    lookRadios.forEach(function (r) { r.checked = false; r.closest('.lcard').classList.remove('is-on'); });
+    lookLabels.classList.remove('has-choice');
+    lookNote.value = '';
+    lookSubmit.disabled = true;
+  }
+
+  lookRadios.forEach(function (r) {
+    r.addEventListener('change', function () {
+      look.choice = r.value;
+      lookRadios.forEach(function (x) { x.closest('.lcard').classList.toggle('is-on', x.checked); });
+      lookLabels.classList.add('has-choice');
+      lookSubmit.disabled = false;
+    });
+  });
+
+  function nextLook() {
+    if (!signedIn() || look.busy) return;
+    if (me.terms && !me.terms.accepted) {
+      openTerms(function (ok) { if (ok) nextLook(); });
+      return;
+    }
+    look.busy = true;
+    lookSay('');
+    setBench('busy');
+    var q = look.skip.length ? '?skip=' + look.skip.slice(-50).join(',') : '';
+    call('GET', '/api/review/next' + q).then(function (res) {
+      if (!res || !res.item) {
+        look.item = null;
+        setBench('empty');
+        benchLine.textContent = LIVE.lookEmpty;
+        lookStart.textContent = LIVE.lookAgain;
+        benchSmall.textContent = looksLeft();
+        lookSay(LIVE.lookEmpty, 'sr');
+        return;
+      }
+      look.item = res.item;
+      var rec = fromFacts(res.item.repo);
+      lookSheet.setAttribute('data-state', rec.state);
+      lookSheet.innerHTML = sheetHTML(rec, 'look-name');
+      paintReadme(rec, lookSheet);
+      resetLookMarks();
+      setBench('item');
+      var name = $('look-name');
+      var box = bench.getBoundingClientRect();
+      if (box.top < 0 || box.top > win.innerHeight * .5) bench.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
+      if (name) name.focus({ preventScroll: true });
+    }, function (err) {
+      look.item = null;
+      var msg = explain(err);
+      if (!signedIn()) { renderLookShell(); lookSay(msg, 'warn'); return; }
+      if (err.code === 'terms') {
+        if (me.terms) me.terms.accepted = false;
+        setBench('idle');
+        openTerms(function (ok) { if (ok) nextLook(); });
+        return;
+      }
+      setBench('idle');
+      benchLine.textContent = LIVE.lookIdle;
+      lookSay(msg, 'warn');
+    }).then(function () { look.busy = false; });
+  }
+
+  lookStart.addEventListener('click', nextLook);
+  lookNext.addEventListener('click', nextLook);
+  lookPass.addEventListener('click', function () {
+    if (look.item) look.skip.push(+look.item.contribution_id);
+    look.item = null;
+    nextLook();
+  });
+
+  lookForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!look.item || !look.choice || look.busy) return;
+    var note = lookNote.value.trim().slice(0, 160);
+    if (note && NOTE_BAD.test(note)) { lookSay(LIVE.notePlain, 'warn'); lookNote.focus(); return; }
+    look.busy = true;
+    lookSubmit.disabled = true;
+    lookSay('');
+    call('POST', '/api/review', { ticket: look.item.ticket, label: look.choice, note: note || null }).then(function (res) {
+      var line;
+      if (res.agreed) line = res.state === 'confirmed' ? LIVE.lookAgreeDone : res.state === 'disputed' ? LIVE.lookAgreeDisputed : LIVE.lookAgreeWait;
+      else line = res.state === 'rejected' ? LIVE.lookSettledAgainst : LIVE.lookDisagree;
+      look.item = null;
+      lookVerdict.textContent = line;
+      lookAfter.textContent = '';
+      setBench('done');
+      /* The bench just got much shorter: keep the answer on screen. */
+      var box = bench.getBoundingClientRect();
+      if (box.top < 0 || box.bottom > win.innerHeight) bench.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' });
+      lookDone.focus({ preventScroll: true });
+      refreshMe().then(function () { lookAfter.textContent = looksLeft(); }, noop);
+    }, function (err) {
+      var msg = explain(err);
+      if (err.code === 'bad_ticket' || err.code === 'not_reviewable') {
+        look.item = null;
+        setBench('idle');
+        benchLine.textContent = LIVE.lookIdle;
+        lookStart.textContent = 'Hand me one';
+      } else if (err.code === 'terms') {
+        if (me.terms) me.terms.accepted = false;
+        openTerms(noop);
+      } else if (!signedIn()) {
+        renderLookShell();
+      } else {
+        lookSubmit.disabled = !look.choice;
+      }
+      lookSay(msg, 'warn');
+    }).then(function () { look.busy = false; });
+  });
+
+  /* ------------------------------------------------------------------------
      The medals
      ------------------------------------------------------------------------ */
 
@@ -864,15 +1408,32 @@
     }, { threshold: .25 }).observe(medalRow);
   } else medalsInView = true;
 
+  /* Live: confirmed labels; preview: the running total. */
+  function medalCount() {
+    if (mode !== 'live') return store.total;
+    return signedIn() && me.counts ? +me.counts.confirmed || 0 : 0;
+  }
+  function earnedIds() {
+    var t = medalCount(), ids = {};
+    MEDALS.forEach(function (m) { if (t >= m.at) ids[m.id] = true; });
+    if (mode === 'live' && signedIn() && me.medals && Array.isArray(me.medals.earned)) {
+      me.medals.earned.forEach(function (m) { if (m && m.id) ids[m.id] = true; });   // kept once awarded
+    }
+    return ids;
+  }
+
   function paintMedals(fresh) {
-    var t = store.total;
+    var t = medalCount();
+    var ids = earnedIds();
+    var live = mode === 'live';
     MEDALS.forEach(function (m) {
       var li = medalRow.querySelector('[data-medal="' + m.id + '"]');
-      var earned = t >= m.at;
+      var earned = !!ids[m.id];
       li.classList.toggle('is-earned', earned);
       if (!earned) li.classList.remove('is-fresh');
       li.querySelector('.medal__state').textContent = earned ? 'Earned' : 'Not yet';
       li.querySelector('.medal__new').hidden = fresh.indexOf(m) < 0;
+      li.querySelector('.medal__need').textContent = live ? LIVE.need(m.at) : fmt.num(m.at) + ' raised';
     });
 
     var next = null, prevAt = 0;
@@ -880,15 +1441,32 @@
       if (t < MEDALS[i].at) { next = MEDALS[i]; break; }
       prevAt = MEDALS[i].at;
     }
-    if (t === 0) medalLine.innerHTML = MSG.progZero;
-    else if (next) medalLine.innerHTML = MSG.prog(t, next.at - t, esc(next.name));
-    else medalLine.innerHTML = MSG.progMax(t);
+    var C = live ? LIVE : MSG;
+    if (live && !signedIn()) medalLine.textContent = LIVE.progOut;
+    else if (t === 0) medalLine.innerHTML = C.progZero;
+    else if (next) medalLine.innerHTML = C.prog(t, next.at - t, esc(next.name));
+    else medalLine.innerHTML = C.progMax(t);
     var frac = next ? (t - prevAt) / (next.at - prevAt) : 1;
     medalMeter.style.setProperty('--m', (Math.max(0, Math.min(1, frac)) * 100).toFixed(1) + '%');
+    medalNote.textContent = live ? LIVE.medalNote : MSG.medalNote;
+
+    if (live) {
+      var c = signedIn() && me.counts ? me.counts : {};
+      $('tally-pending').textContent = fmt.num(c.pending || 0);
+      $('tally-disputed').textContent = fmt.num(c.disputed || 0);
+      $('tally-looks').textContent = fmt.num(c.looks || 0);
+    }
 
     Array.prototype.forEach.call(previewOpts.querySelectorAll('[data-total]'), function (b) {
-      b.setAttribute('aria-pressed', String(+b.getAttribute('data-total') === t));
+      b.setAttribute('aria-pressed', String(!live && +b.getAttribute('data-total') === t));
     });
+  }
+
+  function celebrate(fresh) {
+    if (!fresh.length) return;
+    medalStatus.textContent = MSG.medalNew(fresh.map(function (m) { return m.name; }));
+    pendingFresh = fresh.map(function (m) { return m.id; });
+    if (medalsInView) playFresh();
   }
 
   function setTotal(total, before) {
@@ -896,20 +1474,407 @@
     save();
     var fresh = MEDALS.filter(function (m) { return before < m.at && store.total >= m.at; });
     paintMedals(fresh);
-    if (fresh.length) {
-      medalStatus.textContent = MSG.medalNew(fresh.map(function (m) { return m.name; }));
-      pendingFresh = fresh.map(function (m) { return m.id; });
-      if (medalsInView) playFresh();
-    }
+    celebrate(fresh);
+  }
+
+  /* Live: medals that arrived since this browser last saw them (somebody checked a label while you were away). */
+  function liveFresh() {
+    if (!signedIn()) return [];
+    var key = MEDAL_KEY + String(me.user.login).toLowerCase();
+    var seen = readJSON(key);
+    seen = Array.isArray(seen) ? seen : [];
+    var ids = earnedIds();
+    writeJSON(key, Object.keys(ids));
+    return MEDALS.filter(function (m) { return ids[m.id] && seen.indexOf(m.id) < 0; });
   }
 
   previewOpts.addEventListener('click', function (e) {
     var b = e.target.closest('[data-total]');
-    if (!b) return;
+    if (!b || mode === 'live') return;
     var before = store.total;
     medalStatus.textContent = '';
     setTotal(+b.getAttribute('data-total'), before);
   });
+
+  /* ------------------------------------------------------------------------
+     Your pile (live)
+     ------------------------------------------------------------------------ */
+
+  var yours = $('yours');
+  var pileList = $('pile-list');
+  var pileEmpty = $('pile-empty');
+  var pileCount = $('pile-count');
+  var pileMore = $('pile-more');
+  var pileMsg = $('pile-msg');
+  var pile = { rows: [], total: 0, owner: null, busy: false };
+
+  function shortDate(iso) {
+    var t = Date.parse(iso);
+    if (isNaN(t)) return '';
+    try { return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }); }
+    catch (e) { return String(iso).slice(0, 10); }
+  }
+
+  function loadPile(reset) {
+    if (!signedIn() || pile.busy) return;
+    pile.busy = true;
+    var offset = reset ? 0 : pile.rows.length;
+    var owner = me.user.login;
+    call('GET', '/api/contributions/mine?limit=20&offset=' + offset).then(function (res) {
+      if (!signedIn() || me.user.login !== owner) return;
+      var rows = Array.isArray(res.contributions) ? res.contributions : [];
+      pile.owner = owner;
+      pile.rows = reset ? rows : pile.rows.concat(rows);
+      pile.total = +res.total || 0;
+      pileMsg.textContent = '';
+      renderPile();
+    }, function (err) {
+      pileMsg.textContent = err.status === 401 ? explain(err) : LIVE.pileFail;
+    }).then(function () { pile.busy = false; });
+  }
+
+  function renderPile() {
+    pileCount.textContent = pile.total ? LIVE.pileCount(pile.total) : '';
+    pileEmpty.hidden = pile.rows.length > 0;
+    pileList.innerHTML = pile.rows.map(function (c) {
+      var L = LABELS[c.label] || { name: String(c.label || ''), verdict: '' };
+      var state = String(c.state || 'pending');
+      return '<li class="prow" data-state="' + esc(state) + '">' +
+        '<a class="prow__name" href="https://github.com/' + esc(c.repo) + '" target="_blank" rel="noopener">' + nameHTML(c.repo) + '</a>' +
+        '<span class="prow__marks">' +
+          '<span class="stamp stamp--s" data-verdict="' + esc(L.verdict) + '">' + esc(L.name) + '</span>' +
+          '<span class="prow__state">' + esc(LIVE.states[state] || state) + '</span>' +
+        '</span>' +
+        '<span class="prow__meta">' +
+          esc(LIVE.looks(+c.looks_received || 0, +c.looks_needed || 1)) +
+          (c.own ? ' · yours' : '') +
+          (c.created_at ? ' · ' + esc(shortDate(c.created_at)) : '') +
+        '</span>' +
+        (c.note ? '<span class="prow__note">' + esc(c.note) + '</span>' : '') +
+        '</li>';
+    }).join('');
+    pileMore.hidden = pile.rows.length >= pile.total;
+  }
+
+  function clearPile() {
+    pile = { rows: [], total: 0, owner: null, busy: false };
+    renderPile();
+    pileMsg.textContent = '';
+  }
+
+  pileMore.addEventListener('click', function () { loadPile(false); });
+
+  /* ------------------------------------------------------------------------
+     Your account (live): download, delete
+     ------------------------------------------------------------------------ */
+
+  var deleteOpen = $('delete-open');
+  var deleteBox = $('delete-box');
+  var deleteName = $('delete-name');
+  var deleteGo = $('delete-go');
+  var acctMsg = $('acct-msg');
+
+  function closeDelete() {
+    deleteBox.hidden = true;
+    deleteOpen.setAttribute('aria-expanded', 'false');
+    deleteName.value = '';
+    deleteGo.disabled = true;
+  }
+  deleteOpen.addEventListener('click', function () {
+    var open = deleteBox.hidden;
+    if (!open) { closeDelete(); return; }
+    deleteBox.hidden = false;
+    deleteOpen.setAttribute('aria-expanded', 'true');
+    acctMsg.textContent = '';
+    deleteName.focus();
+  });
+  $('delete-keep').addEventListener('click', function () { closeDelete(); deleteOpen.focus(); });
+  deleteName.addEventListener('input', function () {
+    deleteGo.disabled = !signedIn() || deleteName.value.trim().toLowerCase() !== String(me.user.login).toLowerCase();
+  });
+  deleteBox.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (deleteGo.disabled || !signedIn()) return;
+    var login = String(me.user.login).toLowerCase();
+    deleteGo.disabled = true;
+    call('DELETE', '/api/me').then(function (res) {
+      forget(LIVE_KEY + login);
+      forget(MEDAL_KEY + login);
+      closeDelete();
+      acctMsg.textContent = LIVE.deleted(+res.labels_kept_anonymously || 0, +res.looks_kept_anonymously || 0);
+      yours.setAttribute('data-kept', 'true');
+      signedOutNow(null);
+    }, function (err) {
+      deleteGo.disabled = false;
+      acctMsg.textContent = explain(err);
+    });
+  });
+
+  /* ------------------------------------------------------------------------
+     The contributor terms (live): loaded from terms.html into a dialog
+     ------------------------------------------------------------------------ */
+
+  var termsDlg = $('terms-dlg');
+  var termsBody = $('terms-body');
+  var termsMsg = $('terms-msg');
+  var termsAccept = $('terms-accept');
+  var termsVersion = null;     // data-version of the loaded text
+  var termsCb = null;
+
+  function loadTerms() {
+    if (termsVersion !== null) return Promise.resolve(termsVersion);
+    return fetch('terms.html', { credentials: 'same-origin', cache: 'no-cache' }).then(function (r) {
+      if (!r.ok) throw new Error('terms');
+      return r.text();
+    }).then(function (html) {
+      var parsed = new DOMParser().parseFromString(html, 'text/html');
+      var art = parsed.getElementById('terms');
+      if (!art) throw new Error('terms');
+      Array.prototype.forEach.call(art.querySelectorAll('script'), function (s) { s.remove(); });
+      var node = doc.importNode(art, true);
+      node.removeAttribute('id');
+      node.removeAttribute('aria-labelledby');
+      termsBody.innerHTML = '';
+      termsBody.appendChild(node);
+      termsVersion = art.getAttribute('data-version') || '';
+      return termsVersion;
+    });
+  }
+
+  function openTerms(cb) {
+    termsCb = cb || null;
+    termsMsg.textContent = '';
+    termsAccept.disabled = true;
+    if (typeof termsDlg.showModal === 'function') { if (!termsDlg.open) termsDlg.showModal(); }
+    else termsDlg.setAttribute('open', '');
+    loadTerms().then(function (v) {
+      if (me && me.terms && v !== me.terms.current) { termsMsg.textContent = LIVE.termsBad; return; }
+      termsAccept.disabled = false;
+    }, function () {
+      termsBody.innerHTML = '<p class="terms-dlg__fail">' + esc(LIVE.termsLoadFail) + '</p>';
+    });
+  }
+
+  function closeTerms(ok) {
+    if (typeof termsDlg.close === 'function') { if (termsDlg.open) termsDlg.close(); }
+    else termsDlg.removeAttribute('open');
+    var cb = termsCb;
+    termsCb = null;
+    if (cb) cb(ok);
+  }
+
+  termsAccept.addEventListener('click', function () {
+    if (!me || !me.terms) return;
+    termsAccept.disabled = true;
+    call('POST', '/api/me/terms', { version: me.terms.current }).then(function () {
+      me.terms.accepted = true;
+      if (me.blocked && me.blocked.code === 'terms') me.blocked = null;
+      renderWho();
+      closeTerms(true);
+      refreshMe().catch(noop);
+    }, function (err) {
+      termsAccept.disabled = false;
+      termsMsg.textContent = explain(err);
+    });
+  });
+  $('terms-cancel').addEventListener('click', function () { closeTerms(false); });
+  termsDlg.addEventListener('cancel', function (e) { e.preventDefault(); closeTerms(false); });
+
+  /* ------------------------------------------------------------------------
+     Who is signed in (live)
+     ------------------------------------------------------------------------ */
+
+  var whoOut = $('who-out');
+  var whoIn = $('who-in');
+  var whoNoteEl = $('who-note');
+  var loginBtn = $('login-btn');
+  var devForm = $('dev-form');
+  var devLogin = $('dev-login');
+  var stickyNote = null;    // a message that outlives the next repaint (signed out, session ran out)
+
+  function whoNote(text, tone, action) {
+    whoNoteEl.innerHTML = '';
+    if (!text) return;
+    var p = doc.createElement('p');
+    p.className = 'who__msg';
+    p.textContent = text;
+    setTone(p, tone);
+    whoNoteEl.appendChild(p);
+    if (action) {
+      var b = doc.createElement('button');
+      b.type = 'button';
+      b.className = 'btn btn--sm';
+      b.textContent = action.label;
+      b.addEventListener('click', action.fn);
+      whoNoteEl.appendChild(b);
+    }
+  }
+
+  function renderWho() {
+    var banned = !!(me && me.banned);
+    var inn = signedIn();
+    var sign = (me && me.sign_in) || {};
+    whoOut.hidden = inn || banned;
+    loginBtn.hidden = !sign.github;
+    loginBtn.href = '/api/auth/login?next=' + encodeURIComponent(win.location.pathname + win.location.search);
+    devForm.hidden = inn || banned || !sign.dev;
+    whoIn.hidden = !inn;
+    yours.hidden = !inn && yours.getAttribute('data-kept') !== 'true';
+    yours.setAttribute('data-signed', inn ? 'in' : 'out');
+
+    if (inn) {
+      yours.removeAttribute('data-kept');
+      var u = me.user;
+      $('who-login').textContent = u.login;
+      var face = $('who-face');
+      face.innerHTML = '';
+      if (typeof u.avatar_url === 'string' && /^https:\/\//i.test(u.avatar_url)) {
+        var img = doc.createElement('img');
+        img.alt = '';
+        img.width = 36;
+        img.height = 36;
+        img.src = u.avatar_url;
+        face.appendChild(img);
+      } else {
+        face.textContent = String(u.login || '?').charAt(0).toUpperCase();
+      }
+      var a = me.allowance || {};
+      $('who-left').textContent = LIVE.left(+a.remaining || 0, +a.daily_limit || 0);
+    }
+
+    if (banned) whoNote(LIVE.banned, 'warn', { label: LIVE.signOut, fn: logout });
+    else if (inn && me.blocked && me.blocked.code === 'terms') whoNote(LIVE.termsNote, '', { label: LIVE.termsBtn, fn: function () { openTerms(noop); } });
+    else if (inn && me.blocked) whoNote(me.blocked.message, 'warn');
+    else if (stickyNote) whoNote(stickyNote, '');
+    else whoNote('');
+    if (inn) stickyNote = null;
+  }
+
+  var lastRefresh = 0;
+  function refreshMe() {
+    lastRefresh = Date.now();
+    return call('GET', '/api/me').then(function (body) {
+      if (body && body.contributions_enabled === false) {
+        whoNote(LIVE.offNow, 'warn');
+        return body;
+      }
+      applyMe(body);
+      return body;
+    }, function (err) {
+      if (err.code === 'banned') applyBanned();
+      throw err;
+    });
+  }
+
+  function applyMe(body) {
+    if (!body || typeof body !== 'object') return;
+    me = body;
+    if (body.csrf_token) csrf = body.csrf_token;
+    var login = signedIn() ? String(me.user.login) : null;
+    var key = login ? LIVE_KEY + login.toLowerCase() : null;
+    if (key !== storeKey) {
+      useStore(key);
+      clearBench();
+      receipt.innerHTML = '';
+      cartStatus.innerHTML = '';
+      renderCart(false);
+      renderSuggestions();
+      look.skip = [];
+      look.state = signedIn() ? 'out' : look.state;
+    } else {
+      renderAllowance();
+    }
+    renderWho();
+    renderLookShell();
+    var fresh = liveFresh();
+    paintMedals(fresh);
+    celebrate(fresh);
+    if (login && pile.owner !== login) loadPile(true);
+    if (!login) clearPile();
+  }
+
+  function applyBanned() {
+    me = { contributions_enabled: true, signed_in: false, banned: true, sign_in: {} };
+    if (storeKey) { useStore(null); renderCart(false); }
+    clearBench();
+    renderWho();
+    renderLookShell();
+    paintMedals([]);
+    clearPile();
+  }
+
+  /* Signed out on purpose, by deleting the account, or because the session ran out. */
+  function signedOutNow(note) {
+    stickyNote = note || null;
+    me = { contributions_enabled: true, signed_in: false, sign_in: (me && me.sign_in) || {}, terms: (me && me.terms) || null };
+    applyMe(me);
+    refreshMe().catch(noop);
+  }
+
+  function logout() {
+    call('POST', '/api/auth/logout', {}).then(function () {
+      signedOutNow(LIVE.signedOut);
+    }, function (err) {
+      whoNote(explain(err), 'warn');
+    });
+  }
+  $('logout-btn').addEventListener('click', logout);
+
+  devForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var login = devLogin.value.trim();
+    if (!RE_LOGIN.test(login)) { whoNote(LIVE.devBad, 'warn'); devLogin.focus(); return; }
+    call('POST', '/api/auth/dev-login', { login: login }).then(function (res) {
+      if (res && res.csrf_token) csrf = res.csrf_token;
+      stickyNote = null;
+      return refreshMe();
+    }).catch(function (err) { whoNote(explain(err), 'warn'); });
+  });
+
+  /* Coming back to the tab: somebody may have checked a label meanwhile. */
+  function maybeRefresh() {
+    if (mode !== 'live' || !signedIn() || Date.now() - lastRefresh < 15000) return;
+    refreshMe().then(function () { loadPile(true); }, noop);
+  }
+  doc.addEventListener('visibilitychange', function () { if (doc.visibilityState === 'visible') maybeRefresh(); });
+  win.addEventListener('focus', maybeRefresh);
+
+  /* ------------------------------------------------------------------------
+     Mode
+     ------------------------------------------------------------------------ */
+
+  function setMode(m, opts) {
+    mode = m;
+    doc.documentElement.setAttribute('data-mode', m);
+    $('off-note').hidden = !(opts && opts.off);
+    useStore(m === 'preview' ? PREVIEW_KEY : null);
+    renderCart(false);
+    renderSuggestions();
+    paintMedals([]);
+    progress();
+  }
+
+  function boot() {
+    if (win.location.protocol === 'file:' || !win.fetch) { setMode('preview'); return; }
+    var done = false;
+    var guard = win.setTimeout(function () { if (!done) { done = true; setMode('preview'); } }, 6000);
+    call('GET', '/api/me').then(function (body) {
+      if (done) return;
+      done = true;
+      win.clearTimeout(guard);
+      if (!body || typeof body.contributions_enabled !== 'boolean') { setMode('preview'); return; }
+      if (!body.contributions_enabled) { setMode('preview', { off: true }); return; }
+      setMode('live');
+      lastRefresh = Date.now();
+      applyMe(body);
+    }, function (err) {
+      if (done) return;
+      done = true;
+      win.clearTimeout(guard);
+      if (err.code === 'banned') { setMode('live'); applyBanned(); return; }
+      setMode('preview');
+    });
+  }
 
   /* ------------------------------------------------------------------------
      Boot
@@ -922,9 +1887,7 @@
     win.setTimeout(function () { v.classList.add('is-grown'); }, reduced() ? 0 : 500);
   }
 
-  renderSuggestions();
+  setBench('out');
   lockMark(true);
-  renderCart(false);
-  paintMedals([]);
-  progress();
+  boot();
 })();
