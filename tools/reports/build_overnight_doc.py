@@ -153,7 +153,15 @@ class Doc:
             self._runs(p, item)
 
     def steps(self, items):
-        self.bullets(items, style="List Number")
+        # Numbered by hand: Word's numbered style carries on counting from the
+        # previous list anywhere in the document.
+        for i, item in enumerate(items, 1):
+            p = self.d.add_paragraph()
+            p.paragraph_format.left_indent = Cm(1.27)
+            p.paragraph_format.first_line_indent = Cm(-0.63)
+            p.paragraph_format.space_after = Pt(3)
+            p.paragraph_format.tab_stops.add_tab_stop(Cm(1.27))
+            self._runs(p, f"{i}." + chr(9) + item)
 
     def code(self, text):
         for line in text.strip("\n").split("\n"):
