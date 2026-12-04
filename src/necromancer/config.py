@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     gemini_api_key: str = Field(default="", description="Google AI Studio API key")
     groq_api_key: str = Field(default="", description="Groq API key")
     nvidia_api_key: str = Field(default="", description="NVIDIA NIM API key")
+    cerebras_api_key: str = Field(default="", description="Cerebras API key")
+    openrouter_api_key: str = Field(default="", description="OpenRouter API key")
 
     # Vector DB
     chroma_path: Path = Path("./data/chroma")
@@ -46,9 +48,14 @@ class Settings(BaseSettings):
     embedding_batch_size: int = 32
     embedding_dim: int = 384
 
-    # Archivist
-    archivist_model: str = "nvidia/nemotron-3-super-120b-a12b"
-    archivist_provider: str = "nim"  # Nemotron 3 Super primary (Kimi K3 429s on every request)
+    # Archivist. No model is chosen yet, so nothing is preset: name the
+    # providers to try, in order, and give each one a model, for example
+    #   ARCHIVIST_PROVIDERS=nim,groq
+    #   ARCHIVIST_NIM_MODEL=...   ARCHIVIST_GROQ_MODEL=...
+    # (every ARCHIVIST_* option is listed in src/necromancer/agents/providers.py)
+    archivist_providers: str = ""
+    archivist_provider: str = ""   # older single-provider name, still honoured
+    archivist_model: str = ""
 
     # Sampling: every (language, star bucket, last-push stratum) cell is drawn
     # separately, so quiet old projects get in as well as busy ones.

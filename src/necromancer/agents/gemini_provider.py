@@ -1,93 +1,73 @@
-import asyncio
-import json
-import re
+"""Google Gemini (generateContent API).
+
+The key goes in the ``x-goog-api-key`` header, never the URL, so it cannot
+end up in logs or tracebacks that print the request line. Gemini sends no
+rate-limit headers on success; on a 429 it puts the wait in the body
+(``RetryInfo.retryDelay``) and names the quota it hit, which tells a
+per-minute pause from a spent daily allowance.
+"""
+from __future__ import annotations
+
 import httpx
-from loguru import logger
-from necromancer.config import settings
-from necromancer.agents.archivist import LLMProvider
+
+from necromancer.agents.providers import HTTPProvider, ProviderError
+from necromancer.agents.ratelimit import parse_duration
 
 
-class GeminiProvider(LLMProvider):
-    """Google Gemini API provider. 1,500 req/day free."""
+class GeminiProvider(HTTPProvider):
+    def _auth_headers(self) -> dict[str, str]:
+        return {"x-goog-api-key": self.config.api_key} if self.config.api_key else {}
 
-    def __init__(self, model: str = "gemini-3.6-flash"):
-        self.api_key = settings.gemini_api_key
-        self.model = model
-        self.base_url = "https://generativelanguage.googleapis.com/v1beta"
-        self.client = httpx.AsyncClient(timeout=60.0)
-        self._last_request_end = 0.0
-        self._min_interval = 0.5  # 120 RPM, safe under 10 RPM limit
-        self._total_requests = 0
-        self._total_failures = 0
+    def _path(self) -> str:
+        return f"/models/{self.model}:generateContent"
 
-    def _extract_json(self, content: str) -> dict:
-        try:
-            return json.loads(content)
-        except json.JSONDecodeError:
-            pass
-        match = re.search(r'```(?:json)?\s*(\{.*?\})\s*```', content, re.DOTALL)
-        if match:
-            try:
-                return json.loads(match.group(1))
-            except json.JSONDecodeError:
-                pass
-        match = re.search(r'\{.*?\}', content, re.DOTALL)
-        if match:
-            try:
-                return json.loads(match.group())
-            except json.JSONDecodeError:
-                pass
-        raise ValueError(f"Could not extract valid JSON from: {content[:200]}")
-
-    async def classify(self, prompt: str) -> dict:
-        now = asyncio.get_event_loop().time()
-        wait = self._min_interval - (now - self._last_request_end)
-        if wait > 0:
-            await asyncio.sleep(wait)
-
-        url = f"{self.base_url}/models/{self.model}:generateContent?key={self.api_key}"
-        payload = {"contents": [{"parts": [{"text": prompt}]}]}
-
-        for attempt in range(3):
-            try:
-                resp = await self.client.post(url, json=payload)
-                self._last_request_end = asyncio.get_event_loop().time()
-
-                if resp.status_code == 429:
-                    wait = (attempt + 1) * 15
-                    logger.warning(f"Gemini 429, waiting {wait}s")
-                    await asyncio.sleep(wait)
-                    continue
-
-                if resp.status_code != 200:
-                    logger.error(f"Gemini HTTP {resp.status_code}: {resp.text[:200]}")
-                    if attempt < 2:
-                        await asyncio.sleep(2)
-                        continue
-                    break
-
-                data = resp.json()
-                text = data["candidates"][0]["content"]["parts"][0]["text"]
-                self._total_requests += 1
-                return self._extract_json(text)
-
-            except Exception as e:
-                logger.warning(f"Gemini error (attempt {attempt+1}/3): {e}")
-                if attempt < 2:
-                    await asyncio.sleep(2)
-                    continue
-
-        self._total_failures += 1
-        raise Exception("Gemini failed after 3 attempts")
-
-    async def classify_batch(self, prompt: str, expected_len: int) -> list[dict]:
-        raise NotImplementedError("GeminiProvider uses batch_size=1")
-
-    def get_stats(self) -> dict:
+    def _payload(self, prompt: str) -> dict:
+        generation = {
+            "temperature": self.config.temperature,
+            "maxOutputTokens": self.config.max_tokens,
+        }
+        if self.config.json_mode:
+            generation["responseMimeType"] = "application/json"
         return {
-            "total_requests": self._total_requests,
-            "total_failures": self._total_failures,
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "generationConfig": generation,
         }
 
-    async def close(self):
-        await self.client.aclose()
+    def _read(self, data: dict) -> tuple[str, str | None, int | None]:
+        used = (data.get("usageMetadata") or {}).get("totalTokenCount")
+        candidates = data.get("candidates") or []
+        if not candidates:
+            blocked = (data.get("promptFeedback") or {}).get("blockReason")
+            if blocked:
+                raise ProviderError(self.name, f"prompt blocked ({blocked})", status=200, retryable=False)
+            raise ProviderError(self.name, "no candidates in answer", status=200)
+        cand = candidates[0] or {}
+        parts = (cand.get("content") or {}).get("parts") or []
+        # Thinking models return their reasoning as parts marked "thought".
+        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought"))
+        return text, cand.get("finishReason"), used
+
+    def _error_details(self, resp: httpx.Response) -> list[dict]:
+        try:
+            body = resp.json()
+        except ValueError:
+            return []
+        err = body.get("error") if isinstance(body, dict) else None
+        details = (err or {}).get("details") or []
+        return [d for d in details if isinstance(d, dict)]
+
+    def _retry_hint(self, resp: httpx.Response) -> float | None:
+        for d in self._error_details(resp):
+            if "retryDelay" in d:
+                return parse_duration(d["retryDelay"])
+        return super()._retry_hint(resp)
+
+    def _park_hint(self, resp: httpx.Response) -> float | None:
+        # A daily quota will not come back in a minute: park the provider so
+        # the chain moves on instead of retrying all day.
+        for d in self._error_details(resp):
+            for v in d.get("violations") or []:
+                quota = f"{v.get('quotaId', '')} {v.get('quotaMetric', '')}".lower()
+                if "perday" in quota or "per_day" in quota:
+                    return self.config.daily_park
+        return None
