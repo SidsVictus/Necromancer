@@ -18,6 +18,9 @@ data/
 # ...except the site's small sample data, which has to ship with the site
 !FRONTEND/data/
 
+# Local copies of data/ (large, never pushed)
+backups/
+
 # IDE
 .vscode/
 .idea/
