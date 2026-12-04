@@ -34,3 +34,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Secrets kept as files
+.secrets/
