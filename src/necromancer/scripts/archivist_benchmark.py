@@ -15,6 +15,7 @@ Run it through the CLI: ``necromancer benchmark run --provider nim``.
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 import inspect
 import json
@@ -25,6 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from necromancer.scripts.draw_benchmark_set import (
+    AGE_BANDS,
     BASE_PATH,
     DRAW_PATH,
     LABELS,
@@ -43,6 +45,15 @@ READY_MIN_INELIGIBLE = 20   # fewer than this and the recall interval is too wid
 
 class BenchmarkError(Exception):
     """A problem the person running the command can fix; the message says how."""
+
+
+def group_key(name: str) -> tuple:
+    """Order groups as jar first, then stale from youngest band to oldest."""
+    bands = ["under 6m"] + [b[0] for b in AGE_BANDS] + ["8y+", "unknown"]
+    if name == "jar":
+        return (0, 0, name)
+    band = name.removeprefix("stale ")
+    return (1, bands.index(band) if band in bands else len(bands), name)
 
 
 def to_binary(label: str | None) -> str:
@@ -132,7 +143,7 @@ def label_status(draw: dict, labels: dict | None) -> dict:
         "labelled": labelled,
         "skipped": skipped,
         "ineligible": inel,
-        "by_group": groups,
+        "by_group": {g: groups[g] for g in sorted(groups, key=group_key)},
         "unknown_labels": sorted(set(lm) - names),
         "ready": not reasons,
         "not_ready_because": reasons,
@@ -281,12 +292,15 @@ async def _make_archivist(provider: str, model: str | None):
 
     factory = mod.get_archivist
     params = inspect.signature(factory).parameters
-    if model and "model" in params:
-        arch = factory(provider, model=model)
-    else:
-        arch = factory(provider)
-    if inspect.isawaitable(arch):
-        arch = await arch
+    config_error = getattr(mod, "ProviderConfigError", None)
+    try:
+        arch = factory(provider, model=model) if "model" in params else factory(provider)
+        if inspect.isawaitable(arch):
+            arch = await arch
+    except Exception as exc:
+        if config_error is not None and isinstance(exc, config_error):
+            raise BenchmarkError(f"The Archivist cannot start: {exc}") from exc
+        raise
     prov = getattr(arch, "provider", None)
     if model and "model" not in params:
         if prov is None or not hasattr(prov, "model"):
@@ -305,6 +319,18 @@ def prompt_info() -> dict:
     return {"prompt_version": version or (f"sha:{sha}" if sha else "unknown"), "prompt_sha": sha}
 
 
+def draw_clock(row: dict) -> datetime | None:
+    """The moment the row's evidence was captured, as an aware UTC datetime."""
+    value = row.get("evidence_fetched_at") or row.get("drawn_at")
+    if not value:
+        return None
+    try:
+        d = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=UTC)
+
+
 def select_rows(draw: dict, labels: dict | None, limit: int | None = None) -> list[tuple[dict, str]]:
     lm = label_map(labels)
     pairs = [(r, lm[r["full_name"]]["label"]) for r in sorted(draw["rows"], key=lambda r: r["n"])
@@ -321,7 +347,8 @@ NO_LABELS_MESSAGE = (
 async def run_benchmark(provider: str, model: str | None = None, *, limit: int | None = None,
                         timeout: float = 300.0, pace: float = 0.0,
                         draw_path: Path = DRAW_PATH, labels_path: Path = LABELS_PATH,
-                        out_dir: Path = OUT_DIR, archivist=None, echo=print) -> dict:
+                        out_dir: Path = OUT_DIR, archivist=None, echo=print,
+                        freeze: bool = True) -> dict:
     draw = load_draw(draw_path)
     labels = load_labels(labels_path)
     if not labels or not label_map(labels):
@@ -333,6 +360,11 @@ async def run_benchmark(provider: str, model: str | None = None, *, limit: int |
 
     arch = archivist or await _make_archivist(provider, model)
     used_model = getattr(getattr(arch, "provider", None), "model", None) or model
+    original_fmt = getattr(arch, "_format_prompt", None)
+    try:
+        takes_now = original_fmt is not None and "now" in inspect.signature(original_fmt).parameters
+    except (TypeError, ValueError):
+        takes_now = False
     started = datetime.now(UTC)
     stamp = started.strftime("%Y%m%d_%H%M%S")
     safe = re.sub(r"[^A-Za-z0-9._-]+", "-", f"{provider}_{used_model or 'default'}")
@@ -355,6 +387,7 @@ async def run_benchmark(provider: str, model: str | None = None, *, limit: int |
         "limit": limit,
         "timeout_s": timeout,
         "failures_count_as_wrong": True,
+        "clock": "ages measured from each row's draw date" if freeze else "ages measured from today",
     }
     records: list[dict] = []
 
@@ -367,6 +400,14 @@ async def run_benchmark(provider: str, model: str | None = None, *, limit: int |
     try:
         for i, (row, expected) in enumerate(pairs, 1):
             repo = repo_from_row(row)
+            clock_note = "live"
+            if freeze and original_fmt is not None and takes_now:
+                as_of = draw_clock(row)
+                if as_of is not None:
+                    # The prompt states ages ("pushed 400 days ago"). Measure them from the
+                    # day the row was drawn, so the model reads what the owner read.
+                    arch._format_prompt = functools.partial(original_fmt, now=as_of)
+                    clock_note = as_of.date().isoformat()
             prompt_sha = None
             fmt = getattr(arch, "_format_prompt", None)
             if callable(fmt):
@@ -376,15 +417,22 @@ async def run_benchmark(provider: str, model: str | None = None, *, limit: int |
                     prompt_sha = None
             t0 = time.monotonic()
             predicted, reason, kind, detail = FAIL, "", None, ""
+            answered_by = {}
             try:
                 result = await asyncio.wait_for(arch.classify(repo), timeout=timeout)
                 status = getattr(getattr(result, "status", None), "value", getattr(result, "status", None))
                 reason = str(getattr(result, "reason", "") or "")
-                kind = failure_kind(status, reason)
+                problem = str(getattr(result, "problem", "") or "")
+                kind = failure_kind(status, f"{problem} {reason}")
                 if kind is None:
                     predicted = status
                 else:
-                    detail = f"Archivist returned {status}: {reason[:200]}"
+                    if getattr(result, "deferred", False):
+                        kind = "error"
+                    detail = f"Archivist returned {status}: {(problem or reason)[:200]}"
+                answered_by = {"provider": getattr(result, "provider", None),
+                               "model": getattr(result, "model", None),
+                               "classified_by": getattr(result, "classified_by", None)}
             except asyncio.TimeoutError:
                 kind, detail = "timeout", f"no answer within {timeout:.0f}s"
             except Exception as exc:  # a crash is a failed call, never a skipped row
@@ -398,7 +446,7 @@ async def run_benchmark(provider: str, model: str | None = None, *, limit: int |
                 "predicted": predicted, "predicted_binary": pred_bin,
                 "correct_binary": pred_bin == exp_bin, "correct_5way": predicted == expected,
                 "failure": kind, "failure_detail": detail, "reason": reason[:500],
-                "latency_s": latency, "prompt_sha": prompt_sha,
+                "latency_s": latency, "prompt_sha": prompt_sha, "clock": clock_note, **answered_by,
             })
             mark = "ok" if pred_bin == exp_bin else ("FAIL " + kind if kind else "wrong")
             echo(f"[{i}/{len(pairs)}] #{row['n']} {row['full_name']}: expected {expected}, got {predicted} ({mark}, {latency}s)")
@@ -406,12 +454,18 @@ async def run_benchmark(provider: str, model: str | None = None, *, limit: int |
             if pace and i < len(pairs):
                 await asyncio.sleep(pace)
     finally:
+        if "_format_prompt" in getattr(arch, "__dict__", {}):
+            del arch.__dict__["_format_prompt"]   # put the class method back
         if archivist is None and hasattr(arch, "close"):
             try:
                 await arch.close()
             except Exception:
                 pass
     write(True)
+    models = sorted({r.get("model") for r in records if r.get("model")})
+    if models and not meta["model"]:
+        meta["model"] = ", ".join(models)
+        write(True)
     return {"path": str(out_path), "meta": meta, "report": compute_report(records), "rows": records}
 
 
@@ -489,7 +543,7 @@ def compute_report(recs: list[dict]) -> dict:
     return {
         "overall": _metrics(recs),
         "confusion_5way": {"rows": "expected", "columns": "predicted", "table": confusion},
-        "by_group": {g: _metrics(v) for g, v in sorted(groups.items())},
+        "by_group": {g: _metrics(groups[g]) for g in sorted(groups, key=group_key)},
         "failures": {"count": len(failures), "by_kind": by_kind, "list": failures},
         "note": ("The draw over-samples stale repos on purpose, so these numbers describe the "
                  "benchmark set, not the corpus. See by_group['jar'] for the corpus-like slice."),

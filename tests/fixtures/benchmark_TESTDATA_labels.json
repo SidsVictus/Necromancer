@@ -1,0 +1,46 @@
+{
+ "what": "TEST DATA ONLY. Made-up repos and made-up labels for the unit tests. Never real ground truth.",
+ "test_data": true,
+ "draw_seed": 1,
+ "imported_at": "2000-01-01T00:00:00+00:00",
+ "count": 5,
+ "labels": [
+  {
+   "n": 1,
+   "full_name": "testdata-fake/not-a-real-repo-01",
+   "label": "MAINTAINED",
+   "note": "test"
+  },
+  {
+   "n": 2,
+   "full_name": "testdata-fake/not-a-real-repo-02",
+   "label": "COMPLETE",
+   "note": "test"
+  },
+  {
+   "n": 3,
+   "full_name": "testdata-fake/not-a-real-repo-03",
+   "label": "ABANDONED",
+   "note": "test"
+  },
+  {
+   "n": 4,
+   "full_name": "testdata-fake/not-a-real-repo-04",
+   "label": "COMPLETE",
+   "note": "test"
+  },
+  {
+   "n": 5,
+   "full_name": "testdata-fake/not-a-real-repo-05",
+   "label": "DEAD",
+   "note": "test"
+  },
+  {
+   "n": 6,
+   "full_name": "testdata-fake/not-a-real-repo-06",
+   "label": null,
+   "skipped": true,
+   "note": ""
+  }
+ ]
+}
