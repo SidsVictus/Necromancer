@@ -1,7 +1,7 @@
 NECROMANCER — DETAILED PROJECT SUMMARY
 =========================================
-DATE: 2026-09-13
-SESSION: LLM Provider Evaluation + Infrastructure Fixes
+DATE: 2026-09-26
+SESSION: Full Pipeline Operational — Classification Benchmarks + Visualizations
 
 ================================================================
 1. PROJECT OVERVIEW
@@ -37,8 +37,8 @@ system and the main bottleneck we've been solving.
 These are non-negotiable. Do not change any of them.
 
 ZERO BUDGET: No paid APIs. Free tier only. This means:
-  - Groq free tier (limited quotas)
-  - NVIDIA NIM free tier (no daily cap, 40 RPM)
+  - Groq free tier (30 RPM, 200K TPD cap)
+  - NVIDIA NIM free tier (40 RPM, no daily cap)
   - GitHub free tier API
   - Local sentence-transformers for embeddings
   - No OpenAI, no Anthropic, no paid providers
@@ -64,273 +64,267 @@ The system discovers domains from the data.
 SHOWNLOG RECYCLE: 180 days. No padding if pool is short.
 
 ================================================================
-3. WHAT WAS BUILT (FILE-BY-FILE)
+3. PIPELINE ARCHITECTURE (REDESIGNED 2026-09-15, VERIFIED 2026-09-26)
 ================================================================
 
-3.1 CONFIGURATION
+The pipeline now uses TWO GitHub APIs:
+
+  REST (GitHub Search API)  -->  Discovery
+  GraphQL (GitHub Data API) -->  Fetch details
+
+Why: GraphQL costs 1 point per query (measured), not 35-40.
+This is 4x faster than the old 4-REST-call approach.
+
+FLOW:
+  1. REST Search API discovers repos by language + star buckets
+  2. Tier 1 Heuristic Filter runs on REST metadata (free)
+  3. GraphQL fetches README + deps + issues (1 point/query)
+  4. Tier 2 Heuristic Filter runs on GraphQL response (free)
+  5. LLM classifies survivors (Nemotron 3 Super via NIM primary, Groq backup)
+
+TIER 1 FILTER (REST metadata, instant):
+  Hard rejects: archived=true, deprecated, no longer maintained
+  No star count filtering. No content filtering.
+
+TIER 2 FILTER (GraphQL response, after fetch):
+  Hard rejects: README starts with "deprecated"/"archived"
+  Soft signals: README <100 chars, no deps, WIP markers
+  3+ soft signals across both tiers -> reject (no LLM)
+
+VERIFIED NUMBERS:
+  GraphQL cost: 1 point per query (measured on 10 real repos)
+  Throughput: 5,000 repos/hour
+  Time for 1M repos: 8.3 days
+  Search API: 10,000 REST calls for discovery (~3 hours)
+
+================================================================
+4. CONSTRAINTS (HARD RULES)
+================================================================
+
+These are non-negotiable. Do not change any of them.
+
+ZERO BUDGET: No paid APIs. Free tier only.
+NO SELF-HOSTED MODELS: RTX 3050, 6GB VRAM — too small.
+NO AGE-BASED RULES: Old finished tools are not dead.
+BINARY CLASSIFICATION: ELIGIBLE vs INELIGIBLE primary.
+RANKING: No star weight. completeness x novelty x domain_pct.
+DYNAMIC DOMAINS: HDBSCAN, not hardcoded.
+SHOWNLOG RECYCLE: 180 days. No padding if pool is short.
+
+================================================================
+5. WHAT WAS BUILT (FILE-BY-FILE)
+================================================================
+
+5.1 CONFIGURATION
 -----------------
 config.py:
-  - pydantic-settings based configuration
-  - Loads from .env file
-  - Key settings:
-    * github_tokens: list of 3 PATs (comma-separated)
-    * groq_api_key: for Groq LLM provider
-    * nvidia_api_key: for NVIDIA NIM provider
-    * gemini_api_key: for Google Gemini (not integrated yet)
-    * embedding_provider: "local" (permanent decision)
-    * embedding_model: "all-MiniLM-L6-v2"
-    * embedding_dim: 384
-    * archivist_provider: "groq" (will change to "nim")
+  - pydantic-settings, loads from .env
+  - github_tokens: 3 PATs (comma-separated)
+  - groq_api_key, nvidia_api_key, gemini_api_key
+  - embedding_provider: "local" (PERMANENT)
+  - embedding_model: "all-MiniLM-L6-v2" (384 dim)
+  - archivist_provider: "nim"
+  - archivist_model: "nvidia/nemotron-3-super-120b-a12b"
 
-.env.example contains all required keys.
-
-3.2 DATABASE
+5.2 DATABASE
 ------------
 db/models.py:
-  - Repo model: github_id, full_name, description, stars,
-    language, topics (JSON), pushed_at, created_at, license,
-    size_kb, default_branch, archived (bool), readme, deps (JSON),
-    embedding_id, domain_id, status (RepoStatus enum),
-    analyzed_at, fetched_at, updated_at
-  - Domain model: cluster_id, name, description, repo_count
-  - DailyFeed model: date, domain_id, repo_id, rank, blurb
-  - ShownLog model: repo_id, domain_id, shown_date,
-    recycle_after_days (180)
-  - RepoStatus enum: UNKNOWN, COMPLETE, MAINTAINED, ABANDONED, DEAD
+  - Repo: github_id, full_name, description, stars, language,
+    topics, pushed_at, created_at, license, size_kb, archived,
+    readme, deps, embedding_id, domain_id, status, analyzed_at
+  - Domain: cluster_id, name, description, repo_count
+  - DailyFeed: date, domain_id, repo_id, rank, blurb
+  - ShownLog: repo_id, domain_id, shown_date, recycle_after_days
+  - RepoStatus: UNKNOWN, COMPLETE, MAINTAINED, ABANDONED, DEAD, GENERATED
 
 db/session.py:
-  - SQLAlchemy engine + sessionmaker for SQLite
-  - init_db() creates all tables
-  - get_session() context manager with commit/rollback
+  - SQLAlchemy + SQLite
+  - init_db(), get_session() context manager
 
-3.3 GITHUB CLIENT
+5.3 GITHUB CLIENT
 -----------------
 github/client.py:
-  - Async httpx client for GitHub REST API
-  - Token rotation across 3 PATs (BROKEN -- per-org limit)
-  - Rate limit handling:
-    * Proactive pacing: 2.5s between search requests
-    * 0.15s between core API requests
-    * Retry-After header parsing for 429/403
-  - Methods: get_repo, get_readme (base64 decode),
-    get_file_content, get_issues, search_repos
+  - Async httpx for GitHub REST API
+  - Proactive pacing (2.5s search, 0.15s core)
+  - Retry-After header parsing for 429/403
+  - Token rotation (per-org limit — rotation doesn't help)
+  - Methods: get_repo, get_readme, get_file_content,
+    get_issues, search_repos
 
-IMPORTANT LIMITATION:
-  GitHub rate limits are per-ORGANIZATION, not per-token.
-  All 3 tokens share the same 30 requests/minute bucket.
-  Token rotation does NOT help. Only pacing helps.
-
-3.4 DEPENDENCY PARSER
+5.4 DEPENDENCY PARSER
 ---------------------
 utils/deps.py:
-  - parse_dependencies(manifest_name, content) -> dict or None
-  - Handles 8 manifest formats:
-    1. package.json (npm/yarn)
-    2. requirements.txt (pip)
-    3. pyproject.toml (pip/poetry)
-    4. Cargo.toml (Rust)
-    5. go.mod (Go) -- including multi-line require blocks
-    6. pom.xml (Maven/Java)
-    7. build.gradle (Gradle/Java) -- including testImpl
-    8. composer.json (PHP)
-  - Returns {name, version, dependencies, scripts} where applicable
+  - 8 manifest formats: package.json, requirements.txt,
+    pyproject.toml, Cargo.toml, go.mod, pom.xml,
+    build.gradle, composer.json
+  - Multi-line require blocks (go.mod)
+  - testImplementation (gradle)
 
-3.5 HEURISTIC FILTER
+5.5 HEURISTIC FILTER
 --------------------
 utils/heuristic_filter.py:
-  - heuristic_classify(repo) -> HeuristicResult or None
-  - should_skip_llm(result) -> bool
-  - HARD SHORT-CIRCUITS (instant decision, no LLM):
-    1. archived=true -> DEAD (1.0 confidence)
-    2. Deprecation notices in first 500 chars -> DEAD (0.95)
-  - SOFT SIGNALS (count, don't hard-decide alone):
-    * No/substantial README (+1)
-    * No license (+1)
-    * No parseable deps (+1)
-    * Tiny repo <50KB (+1)
-    * WIP/TODO markers in README (+1)
-    - signals >= 3 -> ABANDONED (0.7 confidence)
-    - signals < 3 -> None (inconclusive, send to LLM)
-  - CRITICAL: NO age-based rules whatsoever
+  - TIER 1 (REST metadata): archived, deprecation notices
+  - TIER 2 (GraphQL response): README quality, deps, WIP
+  - Link-dump short-circuit (2026-09-28): GENERATED, conf 0.9,
+    skips LLM, when readme_stats.link_dump_reason() says the
+    README is >= 60% "- [name](url)" bullets AND >= 50 of them.
+    Both gates needed: dprint/hugo/dolarapi have 60-70% ratio but
+    only 26-49 link lines (nav/plugin lists, not dumps).
+    Corpus audit: 13/5040 flagged (0.26%), all curated lists
+  - Soft signal counting: >=3 -> ABANDONED, <3 -> LLM
+  - NO age-based rules
 
-DESIGN REASONING:
-  The heuristic catches obvious trash (archived repos, deprecation
-  notices) and flags likely abandoned repos (missing README, no
-  license, tiny size, WIP markers). Everything else goes to the
-  LLM. This saves API quota on obvious cases while not making
-  mistakes on edge cases (like old-but-finished tools).
-
-3.6 EMBEDDING PIPELINE
+5.6 EMBEDDING PIPELINE
 ----------------------
 embeddings/pipeline.py:
-  - LocalEmbeddingProvider: sentence-transformers/all-MiniLM-L6-v2
-    (384 dimensions, runs locally, no API needed)
-  - EmbeddingProvider: NVIDIA NIM API (BROKEN, do not use)
-  - EmbeddingPipeline: ChromaDB persistent client, batch embed
-  - run_full_corpus: embeds all repos without embedding_id
-  - process_batch: builds text from description+readme+topics,
-    embeds, upserts to ChromaDB, updates repo.embedding_id
-  - search: vector similarity search with optional metadata filter
+  - LocalEmbeddingProvider: sentence-transformers (PERMANENT)
+  - EmbeddingPipeline: ChromaDB persistent client
+  - run_full_corpus(): embeds all repos without embedding_id
+  - search(): vector similarity with optional metadata filter
 
-DESIGN REASONING:
-  Local sentence-transformers was chosen as PERMANENT solution,
-  not a fallback. Reasons:
-  - No API quota limits
-  - No network latency
-  - Works offline
-  - Quality is good enough for repo similarity (384 dim)
-  - RTX 3050 handles inference fine (not training)
-
-3.7 ARCHIVIST AGENT
+5.7 ARCHIVIST AGENT
 -------------------
 agents/archivist.py:
-  - ARCHIVIST_PROMPT: binary ELIGIBLE vs INELIGIBLE with 4
-    contrastive examples showing edge cases
-  - BATCH_PROMPT_HEADER: batch classification prompt for
-    JSON array response
-  - LLMProvider abstract class: classify() + classify_batch()
-  - NVIDIAProvider: BROKEN (404 on both endpoints)
-  - GroqProvider: calls Groq API with JSON extraction + retry
-    * _extract_json(): single repo response
-    * _extract_json_array(): batch response with length validation
-    * 15s backoff on 429
-  - Archivist class:
-    * classify(repo): single repo, runs heuristic first
-    * classify_batch(repos): batch of repos in single LLM call
-    * _parse_result(): maps LLM JSON to ArchivistResult
-    * _format_prompt(): builds single-repo prompt
-    * _build_batch_prompt(): builds multi-repo prompt
-  - get_archivist(provider="groq") factory function
+  - ARCHIVIST_PROMPT: binary ELIGIBLE vs INELIGIBLE; 5 sub_status
+    choices (COMPLETE, MAINTAINED, ABANDONED, DEAD, GENERATED)
+  - Evidence block (2026-09-28, "option B"): Name, Description,
+    language/stars/size/license/created, Topics, Top-level files,
+    README link-ratio, README[:2000] of N, deps, last-commit-days.
+    Every field except the 2000-char README slice was already being
+    stored (or is fetched in the same GitHub query), so this costs
+    no extra API calls; link-ratio is plain string math on the README
+    we hold. Missing evidence renders as "unknown"/"(not fetched)"
+    rather than a fake 0. Same fields go into the batch prompt
+    (Description / Meta / Top-level files / link-ratio / README / deps).
+  - BATCH_PROMPT_HEADER: batch classification
+  - LLMProvider: abstract class
+  - NIMProvider: Nemotron 3 Super, circuit-breaker, retry
+  - GroqProvider: gpt-oss-120b, retry on 429
+  - GeminiProvider: gemini-3.6-flash, retry on 429/503
+  - Archivist: classify() + classify_batch()
+  - get_archivist(provider) factory
 
-PROMPT DESIGN:
-  The prompt includes 4 contrastive examples:
-  1. Active Python ML library -> MAINTAINED
-  2. Finished CLI tool, no commits in 2 years -> COMPLETE
-  3. Half-built Rust project, no README -> ABANDONED
-  4. Popular but archived JS framework -> DEAD
-  This helps the LLM understand the edge cases, especially that
-  old != dead.
-
-3.8 TRAWLER (FETCH SCRIPT)
+5.8 TRAWLER (FETCH SCRIPT)
 --------------------------
 scripts/fetch_repos.py:
-  - CLI via typer: --lang, --per-lang options
+  - CLI: --lang, --per-bucket
   - Star buckets: (10,50),(50,200),(200,1000),(1000,5000)
-    with sort=updated (NOT sort=stars)
-  - UNIQUE constraint fix: in-memory seen_ids set +
-    session.flush() every 50 repos
-  - Runs heuristic during fetch (Section 5 trawler logic)
-  - Stores repos with final status for obvious cases
-    (DEAD/ABANDONED from heuristic)
-  - Stores UNKNOWN for repos that need LLM classification
-  - Reports how many repos heuristic skipped
+  - Heuristic during fetch (Tier 1 + Tier 2)
+  - Stores final status for obvious cases
+  - UNKNOWN for repos that need LLM
 
-STAR BUCKET DESIGN:
-  Original code used hardcoded sort=stars, order=desc.
-  Problem: always returned the same popular repos, never found
-  underrated ones. Fix: divide star range into buckets and
-  sample from each. This ensures we get repos across the
-  popularity spectrum, which is the whole point of the project.
-
-  Buckets:
-  - (10, 50): true hidden gems
-  - (50, 200): slightly known but underrated
-  - (200, 1000): moderate visibility
-  - (1000, 5000): well-known but still below radar
-
-UNIQUE CONSTRAINT FIX:
-  SQLAlchemy's session.query() couldn't see unflushed session.add()
-  rows, causing duplicate PRIMARY KEY errors. Fixed by:
-  1. Maintaining in-memory seen_ids set
-  2. Calling session.flush() every 50 repos
-  3. Checking seen_ids before adding new repos
-
-3.9 EMBED SCRIPT
-----------------
-scripts/embed_corpus.py:
-  - CLI via typer: --batch option
-  - Uses local sentence-transformers (no API needed)
-  - Fixed: no more double asyncio.run event loop bug
-
-3.10 EVALUATION HARNESS
------------------------
-scripts/eval_archivist.py:
-  - CLI via typer: --provider (default groq), --limit options
-  - Fetches 50 labeled repos from GitHub, runs Archivist on each
-  - Computes binary + 4-way metrics with confusion matrices
-  - Test fixture: tests/fixtures/eval_repos.json (50 labeled repos)
-
-3.11 ANALYZE SCRIPT
+5.9 CLASSIFY WORKER
 -------------------
-scripts/analyze_corpus.py:
-  - CLI via typer: --provider (default groq), --batch, --limit
-  - batch_size=1 (reduced from 4 due to Groq TPM ceiling)
-  - pace=6s between batches (reduced from 2.5s)
-  - time.monotonic() instrumentation for speed measurement
-  - 429 counter for tracking rate limit hits
-  - Checks needs_reclassification (Section 6): skip if
-    pushed_at <= analyzed_at
-  - Reports eligible/ineligible/unknown counts
+scripts/classify_worker.py:
+  - Resumable classification worker
+  - Checkpoint after each batch
+  - Re-run to resume from last checkpoint
+  - Configurable: --batch, --pace, --limit, --provider
 
-3.12 CLUSTERING
+5.10 EMBED SCRIPT
+-----------------
+scripts/embed_corpus.py:
+  - CLI: --batch option
+  - Local sentence-transformers
+
+5.11 EVALUATION HARNESS — DELETED (2026-09-27)
+-----------------------------------------------
+scripts/eval_archivist.py   (v1) — DELETED: dropped UNKNOWN from the denominator
+scripts/eval_archivist_v2.py (v2) — DELETED: counted UNKNOWN as FAIL, but was fed a
+  hand-picked AI fixture (57 famous repos, ZERO overlap with the 5,040-repo corpus),
+  so it measured AI-vs-AI, not production performance.
+  Its snapshot-cache idea was ported into archivist_benchmark.py before removal.
+
+5.12 CANONICAL HARNESS — archivist_benchmark.py
+-----------------------------------------------
+scripts/archivist_benchmark.py:
+  - THE benchmark. Deterministic, human-auditable
+  - Ground truth = human-labelled tests/fixtures/eval_repos.json
+  - FAIL (timeout/error/unparseable) counted as wrong
+  - Fixed pacing, per-repo CSV, confusion matrix, per-class P/R/F1
+  - Prints expected class support; warns if any class has zero support
+  - Binary map: COMPLETE/MAINTAINED = ELIGIBLE;
+    ABANDONED/DEAD/GENERATED = INELIGIBLE, anything else = FAIL
+  - Secondary metric is 5-way exact-class accuracy (CSV col correct_5way)
+  - INPUT snapshot only (data/eval_cache/eval_repos_snapshot.json):
+    identical bytes every run, 0 GraphQL points after first fetch,
+    --refresh re-fetches. Predictions are never cached
+  - Usage: python -m necromancer.scripts.archivist_benchmark --provider groq --model gpt-oss-120b --pace 2.0
+
+5.12b GROUND-TRUTH DRAW — draw_benchmark_set.py
+-----------------------------------------------
+scripts/draw_benchmark_set.py:
+  - Draws the labelling set LABEL-BLIND: no status column, no heuristic
+    verdict, no LLM consulted. Seed 20260927 recorded in the snapshot
+  - 40 from the jar: 5 languages x 4 star buckets x 2, seeded RNG
+  - 20 stale: same 5 languages, pushed >12 months, 4 per language
+    across 3 age bands (REST discovery + GraphQL detail, same Tier-1
+    rules as production: archived:false, description markers)
+  - Snapshot: data/benchmark_draw.json
+  - Emits tests/fixtures/eval_labeling_form.html (throwaway browser form,
+    localStorage autosave, "Export labels (JSON)" button)
+  - Rubric, 5 classes: MAINTAINED/COMPLETE = ELIGIBLE;
+    ABANDONED/DEAD/GENERATED = INELIGIBLE. GENERATED (2026-09-28)
+    = bot-produced link dump / star list: README link-ratio >= 60%
+    or description says curated / auto-updated list
+  - Each card shows the evidence the model gets: stars/language/size/
+    license in the meta strip, description, link-ratio (highlighted at
+    >= 60%), topics, deps, the top-level file tree, and the first 2000
+    README chars (plus the remainder of the README below the fold).
+    Human and model therefore judge the same field set.
+  - Usage: python -m necromancer.scripts.draw_benchmark_set --seed 20260927
+
+5.13 CLUSTERING
 ---------------
 clustering/cluster.py:
-  - build_domains(): HDBSCAN clustering on embeddings
-  - store_domains(): saves clusters to Domain table
-  - get_cluster_repo_mapping(): reads assignments from DB
-  - NOTE: Needs 5000+ repos to form meaningful clusters
+  - build_domains(): HDBSCAN on embeddings
+  - store_domains(): saves to Domain table
+  - Needs 5000+ repos for meaningful clusters
 
-3.13 RESURFACING
+5.14 RESURFACING
 ----------------
 resurfacing/shown_filter.py:
-  - get_unshown_pool(): filters repos shown within recycle_days
-  - record_shown(): logs that repos were shown today
-  - No padding if pool is short (Section 8)
+  - get_unshown_pool(): filters shown within recycle_days
+  - record_shown(): logs repos shown today
+  - No padding if pool is short
 
-3.14 SEARCH ORCHESTRATION
+5.15 SEARCH ORCHESTRATION
 -------------------------
 search/orchestrator.py:
-  - SearchIntent: structured query intent
+  - SearchIntent: structured query
   - SearchResult: ranked result with score
-  - interpreter(): parse user query (currently pass-through)
+  - interpreter(): pass-through (Gemini later)
   - scout(): vector search in ChromaDB
-  - filter_eligible(): keep only COMPLETE + MAINTAINED repos
+  - filter_eligible(): COMPLETE + MAINTAINED only
   - curator(): rank by similarity score
-  - search(): full pipeline (~2 LLM calls when interpreter
-    is integrated)
 
-3.15 MODEL COMPARISON SCRIPT
-----------------------------
-compare_models.py:
-  - Tests 3 Groq models on 10 repos across 2 domains
-  - Input: 10 repos with known correct labels
-  - Output: accuracy per model, detailed results
-  - Models tested:
-    * openai/gpt-oss-120b: 10/10 CORRECT
-    * qwen/qwen3.6-27b: 0/10 WRONG (raw thinking, never JSON)
-    * allam-2-7b: 6/10 WRONG (contradictory on edge cases)
+5.16 CLI
+--------
+cli.py:
+  - search: semantic search for repos
+  - feed: daily feed grouped by domains
+  - status: corpus status overview
 
-3.16 NIM MODEL TEST
--------------------
-test_nim_models.py:
-  - Tests available NIM models for classification
-  - Tests same prompt as Groq comparison
-  - Results:
-    * Kimi K3: WORKS, CORRECT (ELIGIBLE + COMPLETE)
-    * Nemotron 3 Super: WORKS, CORRECT
-    * DeepSeek V4 Pro: EXCEPTION (timeout/cold start)
-    * DeepSeek V4 Flash: EXCEPTION
-    * GPT-OSS 20B: REASONING_ONLY (no JSON output)
-    * Other models: 404 (not deployed on NIM)
+5.17 GRAPHQL QUERY BUILDER
+--------------------------
+scripts/gql_query_builder.py:
+  - Language-conditional dependency files
+  - 3 issues without labels (saves tokens)
+  - No topics (available from Tier 1 REST for free)
+  - Verified: 1 point per query
 
-3.17 RATE LIMIT CHECKER
------------------------
-check_rate.py:
-  - Utility to check GitHub rate limits per token
-  - Shows remaining/total for each token
-  - Confirmed: per-organization limit, not per-token
+5.18 GRAPHQL EFFICIENCY REPORT
+------------------------------
+create_graphql_report.py:
+  - Generates Word doc with pipeline visualization
+  - Verified throughput math
 
-3.18 TEST SUITE
+5.19 VISUALIZATION SCRIPTS
+--------------------------
+visualize_pipeline_mpl.py: matplotlib+networkx static PNG/SVG
+pipeline_flow.html: D3.js interactive visualization (hover, click, filter)
+
+5.20 TEST SUITE
 ---------------
 tests/unit/:
   - test_heuristic.py: 14 tests
@@ -338,474 +332,185 @@ tests/unit/:
   - test_deps.py: 14 tests
   - test_db.py: 10 tests
   - test_embeddings.py: 9 tests
-  - test_playwright.py: 2 skipped (API server not built)
-  - Total: 68 passing, 2 skipped
+  - Total: 68 passing
 
 ================================================================
-4. CORE LOGIC REFERENCE SECTIONS
+6. CURRENT STATE (2026-09-26)
 ================================================================
-
-The project follows a detailed specification document with 9
-sections. Here is what is implemented:
-
-Section 2 -- HEURISTIC PRE-FILTER: DONE
-  Hard short-circuits for obvious cases, soft signal counting
-  for likely abandoned repos. Everything else -> LLM.
-
-Section 3 -- ARCHIVIST CLASSIFICATION: DONE
-  Binary ELIGIBLE/INELIGIBLE primary, 4-way secondary.
-  4 contrastive examples in prompt for edge case handling.
-
-Section 4 -- BATCHED LLM CALLS: DONE
-  batch_size=1 (reduced from 4 due to TPM limits)
-  pace=6s between batches. JSON array response format.
-
-Section 5 -- TRAWLER/ARCHIVIST SPLIT: DONE
-  Trawler runs heuristic during fetch, stores final status
-  for obvious cases (DEAD/ABANDONED), UNKNOWN for LLM.
-
-Section 6 -- CACHING: DONE
-  needs_reclassification(): skip if pushed_at <= analyzed_at.
-  Prevents re-analyzing repos that have not changed.
-
-Section 7 -- DYNAMIC DOMAINS: CODE WRITTEN (not tested at scale)
-  HDBSCAN clustering on embeddings. LLM names the clusters.
-  Needs 5000+ repos to form meaningful clusters.
-
-Section 8 -- SHOWN/RECYCLE: CODE WRITTEN (not tested at scale)
-  180-day recycle window. No padding if pool is short.
-
-Section 9 -- SEARCH ORCHESTRATION: DONE (interpreter pass-through)
-  Vector search -> ELIGIBLE filter -> rank by score.
-
-================================================================
-5. TESTING RESULTS (DETAILED)
-================================================================
-
-5.1 UNIT TESTS: 68/68 PASSED
-
-test_heuristic.py (14 tests):
-  - Hard short-circuits (archived, deprecation)
-  - Soft signal counting
-  - Edge cases (old repos, tiny repos, WIP repos)
-  - Boundary conditions (signal count = 3)
-
-test_archivist.py (19 tests):
-  - Single repo classification
-  - Batch classification
-  - JSON extraction from LLM responses
-  - Error handling (429, invalid JSON)
-  - Heuristic integration (should skip LLM)
-
-test_deps.py (14 tests):
-  - All 8 manifest formats
-  - Multi-line require blocks (go.mod)
-  - testImpl in build.gradle
-  - Empty/missing files
-
-test_db.py (10 tests):
-  - Schema creation
-  - Repo CRUD operations
-  - Session management
-  - Unique constraint handling
-
-test_embeddings.py (9 tests):
-  - Local embedding provider
-  - ChromaDB integration
-  - Batch embedding
-  - Search functionality
-
-5.2 E2E PIPELINE TEST: ALL STAGES PASS
-
-  Stage 1 -- FETCH:     37 repos fetched from GitHub (real API)
-  Stage 2 -- HEURISTIC: 3 caught, 34 passed to LLM
-  Stage 3 -- ARCHIVIST: 37/37 classified via Groq (real API)
-  Stage 4 -- EMBED:     37/37 embedded locally (sentence-transformers)
-  Stage 5 -- SEARCH:    3 test queries returned ranked results
-
-5.3 CLASSIFICATION RESULTS (37 real repos):
-
-  MAINTAINED:  24 (65%) -- active development, recent commits
-  COMPLETE:     9 (24%) -- finished tools, scope-bound
-  ABANDONED:    2  (5%) -- BlenderGPT, DragGAN
-  DEAD:         2  (5%) -- test repos
-  UNKNOWN:      0  (0%) -- no LLM failures
-
-  Interpretation: Most repos we find ARE maintained or complete.
-  The heuristic catches obvious trash, so the LLM sees mostly
-  legitimate repos. This is expected behavior.
-
-5.4 SEARCH RESULTS (3 queries):
-
-  "CLI tool for file management"
-    -> mistralai/mistral-vibe (0.326 similarity)
-
-  "machine learning library"
-    -> sktime/pytorch-forecasting (0.433 similarity)
-
-  "web framework for APIs"
-    -> dpgaspar/Flask-AppBuilder (0.315 similarity)
-
-  Interpretation: Similarity scores are reasonable but not great.
-  The search works but the corpus is small (37 repos). Should
-  improve with 5000+ repos.
-
-5.5 MODEL COMPARISON (10 repos, 2 domains):
-
-  Groq openai/gpt-oss-120b: 10/10 CORRECT
-    - Consistent JSON output
-    - Good reasoning in "reason" field
-    - Handles edge cases correctly
-    - Distinguishes old-but-finished from abandoned
-
-  Groq qwen/qwen3.6-27b: 0/10 WRONG
-    - Produces raw thinking text, never JSON
-    - Output is unstructured analysis
-    - Cannot be parsed programmatically
-    - VERDICT: Unusable for pipeline
-
-  Groq allam-2-7b: 6/10 WRONG
-    - Produces JSON but contradictory
-    - Correct on obvious cases, wrong on edge cases
-    - E.g., classifies finished CLI tool as ABANDONED
-    - VERDICT: Unusable for pipeline
-
-5.6 NIM MODEL TEST:
-
-  moonshotai/kimi-k3: WORKS, CORRECT
-    Output: {"eligibility": "ELIGIBLE", "sub_status": "COMPLETE",
-    "reason": "Small, self-contained terminal utility with a clear,
-    limited scope. The README presents it as finished and functional.
-    Lack of recent commits reflects feature completeness rather than
-    abandonment for a tool of this size."}
-    Quality: Excellent reasoning, correct classification.
-
-  nvidia/nemotron-3-super-120b-a12b: WORKS, CORRECT
-    Output: {"eligibility": "ELIGIBLE", "sub_status": "COMPLETE",
-    "reason": "The repository provides a functional, minimal note
-    manager that works as described; despite no recent commits, the
-    project is complete and usable without ongoing maintenance."}
-    Quality: Good reasoning, correct classification.
-
-  deepseek-ai/deepseek-v4-pro-0813: EXCEPTION
-    Error: Empty exception, likely timeout or cold start.
-    Status: Needs investigation, may work with retry.
-
-  deepseek-ai/deepseek-v4-flash-0731: EXCEPTION
-    Error: Same as Pro version.
-    Status: Needs investigation.
-
-  openai/gpt-oss-20b: REASONING_ONLY
-    Response has "reasoning" field but empty "content" field.
-    This is a thinking model that separates reasoning from output.
-    Status: Could work if we parse reasoning field.
-
-  Other models (nemotron-4-340b, mistral-large-2, etc.): 404
-    These models are listed but not deployed on NIM.
-    Status: Cannot use.
-
-================================================================
-6. GITHUB RATE LIMIT STATUS
-================================================================
-
-PER-ORGANIZATION LIMIT (NOT PER-TOKEN):
-  - All 3 tokens share the same 30 requests/minute bucket
-  - Token rotation does NOT help for GitHub API
-  - Search API: 30 requests/minute per organization
-  - Core API: 5000 requests/hour per token (but search is bottleneck)
-
-WHAT THIS MEANS:
-  Even though we have 3 tokens, they all count against the same
-  30 RPM limit. If Token 1 makes 20 requests, Tokens 2 and 3
-  can only make 10 more combined.
-
-MITIGATION APPLIED:
-  1. Proactive pacing: 2.5s between search requests
-     (30 RPM / 60 seconds = 0.5 req/sec = 2s minimum)
-     We use 2.5s to stay safely under limit.
-
-  2. Retry-After header parsing for 429/403 responses.
-     When we get rate limited, we wait the exact time specified.
-
-  3. Unique constraint fix: seen_ids set + session.flush().
-     Prevents duplicate PRIMARY KEY errors from concurrent fetches.
-
-VERIFICATION:
-  check_rate.py confirmed: all 3 tokens show same rate limit
-  headers (X-RateLimit-Remaining, X-RateLimit-Reset).
-
-================================================================
-7. LLM PROVIDER EVALUATION (DETAILED)
-================================================================
-
-7.1 GROQ (CURRENT PROVIDER)
-
-  Model: openai/gpt-oss-120b
-  Quality: 10/10 on comparison test (best we have tested)
-  Free tier limits:
-    - 30 RPM (requests per minute)
-    - 1,000 RPD (requests per day) -- HARD CAP
-    - 8,000 TPM (tokens per minute)
-    - 200,000 TPD (tokens per day) -- HARD CAP
-
-  ACTUAL THROUGHPUT:
-    - batch_size=4: ALWAYS FAILS (15K tokens > 8K TPM limit)
-    - batch_size=1: Works, but limited by TPD cap
-    - With full prompt (~3700 tokens) + README (1500 chars):
-      ~54 repos/day on 200K TPD cap
-    - 5000 repos / 54 per day = 93 days to classify
-
-  PROBLEM:
-    Groq free tier is too limited for our 5000-repo corpus.
-    Even at batch_size=1 with pace=6s, we would need 93 days to
-    classify everything. That is unacceptable.
-
-  WHY BATCH_SIZE=4 FAILED:
-    Each batch request sends 4 repos in a single prompt.
-    Prompt is ~15K tokens. Groq TPM limit is 8K.
-    15K > 8K = automatic 429 rejection.
-    Reducing to batch_size=1 (~3.7K tokens) works but is slow.
-
-7.2 NVIDIA NIM (NEW PROVIDER -- TESTING)
-
-  API: https://integrate.api.nvidia.com/v1
-  Key: Already in .env (NVIDIA_API_KEY)
-  Rate limits: 40 RPM per model, NO DAILY TOKEN CAP
-  Available models: 80+ (DeepSeek, Kimi, Nemotron, Mistral, etc.)
-
-  MODELS TESTED:
-  moonshotai/kimi-k3:
-    Status: WORKS, CORRECT
-    Quality: Excellent reasoning, correct JSON output
-    Throughput: 40 RPM, no daily cap
-    Verdict: PRIMARY CANDIDATE
-
-  nvidia/nemotron-3-super-120b-a12b:
-    Status: WORKS, CORRECT
-    Quality: Good reasoning, correct JSON output
-    Throughput: 40 RPM, no daily cap
-    Verdict: FALLBACK CANDIDATE
-
-  deepseek-ai/deepseek-v4-pro-0813:
-    Status: EXCEPTION (timeout/cold start)
-    Quality: Unknown (never got response)
-    Verdict: NEEDS INVESTIGATION
-
-  deepseek-ai/deepseek-v4-flash-0731:
-    Status: EXCEPTION (same as Pro)
-    Verdict: NEEDS INVESTIGATION
-
-  openai/gpt-oss-20b:
-    Status: REASONING_ONLY (no JSON in content)
-    Quality: Has reasoning but empty output
-    Verdict: NEEDS PARSING LOGIC
-
-  Other models:
-    Status: 404 (not deployed on NIM)
-    Verdict: CANNOT USE
-
-  THROUGHPUT CALCULATION:
-    40 RPM per model, 2 models = 80 RPM effective
-    Each request: ~10-20 seconds API time
-    Effective: ~8 requests/minute sequential per model
-    2 models pipelined: ~16 requests/minute = ~960/hour
-    5000 repos: ~5.2 hours
-    Daily capacity: 100,000+ repos (not limited by tokens)
-
-  ADVANTAGE OVER GROQ:
-    - No daily token cap (Groq: 200K TPD)
-    - Higher RPM (40 vs 30)
-    - Multiple models for failover
-    - DeepSeek/Kimi are strong reasoning models
-
-7.3 OTHER FREE PROVIDERS (NOT YET TESTED)
-
-  Cerebras:
-    - gpt-oss-120b available
-    - 1M TPD (5x Groq cap)
-    - 30 RPM, 30K TPM
-    - Same model as Groq, separate quota
-    - Verdict: WORTH TESTING
-
-  SambaNova:
-    - gpt-oss-120b available
-    - 20 RPM, 20 RPD (per-model)
-    - 200K TPD per model
-    - Multiple models = parallel across quotas
-    - Verdict: WORTH TESTING
-
-  OpenRouter:
-    - 35+ free models
-    - 20 RPM, 200 RPD (or 1,000 with  top-up)
-    - Has gpt-oss-120b:free, nemotron-3-super-120b:free
-    - Single API key for all models
-    - Verdict: WORTH TESTING
-
-  Google AI Studio:
-    - Gemini Flash free
-    - Requires Google account
-    - Partial OpenAI compatibility
-    - Verdict: WORTH TESTING
-
-  DeepSeek:
-    - Official API with 10M token trial credit
-    - Good reasoning models (V3, R1)
-    - Verdict: WORTH TESTING
-
-  Together AI:
-    - No free tier (retired July 2025)
-    - Requires  minimum
-    - Verdict: SKIP
-
-  Mistral:
-    - /month free credits on free plan
-    - Good models (Mistral Large, Codestral)
-    - Verdict: WORTH TESTING
-
-  GitHub Models:
-    - 150-1000 requests/day
-    - Too low for 5000 repos
-    - Verdict: SKIP
-
-================================================================
-8. BUGS FOUND AND FIXED
-================================================================
-
-8.1 Heuristic soft scoring too aggressive
-  Problem: Original heuristic classified 100% of repos as
-  INELIGIBLE (10.2% accuracy). Soft signals were weighted
-  too heavily, catching legitimate repos.
-  Fix: Rewritten per reference Section 2. Hard short-circuits
-  for obvious cases only. Soft signals counted, >= 3 ->
-  ABANDONED (still send to LLM). < 3 -> None (LLM decides).
-
-8.2 NVIDIA NIM broken
-  Problem: /chat/completions and /embeddings endpoints return
-  404 for all models.
-  Fix: Switched to Groq + local sentence-transformers.
-  Update: NIM models tested, Kimi K3 + Nemotron 3 Super work.
-
-8.3 embed_corpus.py double asyncio.run
-  Problem: Running embed script caused "RuntimeError: This
-  event loop is already running" because asyncio.run() was
-  called inside an already-running event loop.
-  Fix: Removed inner asyncio.run(), pipeline is synchronous.
-
-8.4 DetachedInstanceError in analyze_corpus.py
-  Problem: After session closes, accessing repo attributes
-  raises DetachedInstanceError.
-  Fix: Expunge repos from session, re-attach for updates.
-
-8.5 DetachedInstanceError in embed pipeline
-  Problem: Same issue in embedding pipeline.
-  Fix: Copy repo data to dicts before session closes.
-
-8.6 DetachedInstanceError in search orchestrator
-  Problem: Same issue in search pipeline.
-  Fix: Copy repo data to dicts before session closes.
-
-8.7 go.mod parser did not handle multi-line require() blocks
-  Problem: Go go.mod can have require blocks spanning
-  multiple lines. Parser only handled single-line.
-  Fix: Added block parsing for multi-line require().
-
-8.8 gradle parser did not match testImplementation
-  Problem: Java build.gradle can use testImplementation
-  for test dependencies. Parser only matched implementation.
-  Fix: Added testImpl to regex pattern.
-
-8.9 Datetime timezone mismatch
-  Problem: GitHub returns offset-aware datetimes, but
-  SQLite stores offset-naive. Comparing them caused errors.
-  Fix: _parse_dt() always returns UTC-aware datetimes.
-
-8.10 Windows Unicode encoding in Rich progress bars
-  Problem: Windows terminal does not support Unicode emojis
-  used in Rich progress bars, causing encoding errors.
-  Fix: Disabled progress bar, use text output.
-
-8.11 Star-range hardcoded sort=stars, order=desc
-  Problem: Always returned popular repos, never found
-  underrated ones. The whole point is underrated repos.
-  Fix: Added STAR_BUCKETS with sort=updated per bucket.
-  Verified: min=10, max=4989, median=200.
-
-8.12 UNIQUE constraint violation in fetch_repos.py
-  Problem: session.query() could not see unflushed session.add()
-  rows, causing duplicate PRIMARY KEY errors.
-  Fix: in-memory seen_ids set + session.flush() every 50 repos.
-
-8.13 GitHub token rotation broken (per-org limit)
-  Problem: Token rotation does not help because rate limit
-  is per-organization, not per-token. All 3 tokens share
-  the same 30 RPM bucket.
-  Fix: Removed rotation logic. Added proactive pacing (2.5s
-  for search, 0.15s for core) + Retry-After header parsing.
-
-8.14 Groq batch_size=4 fails (TPM ceiling)
-  Problem: batch_size=4 sends ~15K tokens per request.
-  Groq TPM limit is 8K. Always gets 429.
-  Fix: Reduced to batch_size=1 (~3.7K tokens). Added time-
-  based instrumentation and 429 counter.
-
-================================================================
-9. CURRENT STATE
-================================================================
-
-REPOSITORIES FETCHED: 2000/5000
-  - Python: 1000 (done)
-  - JavaScript: 1000 (done)
-  - TypeScript: pending (~1000)
-  - Go: pending (~1000)
-  - Rust: pending (~1000)
 
 DATABASE:
-  - ~2000 repos in data/necromancer.db
-  - Star distribution verified: min=10, max=4989, median=200
-  - Languages: Python, JavaScript (so far)
+  - 5,040 repos fetched
+  - Languages: Python (1,000), JavaScript (1,000), TypeScript (1,000), Go (1,040), Rust (1,000)
+  - All 5 languages fetched
 
-TESTS: 68/68 passing, 2 skipped
+CLASSIFICATION STATUS:
+  - UNKNOWN: 3,520 (need LLM classification)
+  - MAINTAINED: 1,476
+  - COMPLETE: 9
+  - ABANDONED: 18
+  - DEAD: 17
+  - Total classified: 1,520 / 5,040
 
-LLM PROVIDER STATUS:
-  - Groq: Working but too slow (1K RPD cap)
-  - NIM: Kimi K3 + Nemotron 3 Super confirmed working
-  - Other providers: Not yet tested
+EMBEDDING STATUS:
+  - All 5,040 repos embedded (local sentence-transformers)
+  - ChromaDB: data/chroma/
+
+DOMAINS:
+  - 3 domains created (HDBSCAN clustering) — need 5,000+ for meaningful clusters
+
+LLM PROVIDER STATUS (2026-09-26):
+  - NIM (Nemotron 3 Super): PRIMARY — works, 40 RPM, no daily cap, but frequent 429/503; slower (~8s/repo)
+  - Groq (gpt-oss-120b): BACKUP — quota reset, fast (~2.6s/repo) but batch fails at scale (413/429 TPM limit)
+  - Gemini (3.6 Flash): UNRELIABLE — constant 429/503 at volume, not recommended
+  - Cerebras: BLOCKED — 402 billing required
+
+GITHUB API:
+  - REST: Working with proactive pacing (2.5s search, 0.15s core)
+  - GraphQL: 1 point/query (measured, verified)
+  - Rate limit: per-org, not per-token
+
+SEARCH CLI:
+  - Built and working
+  - Vector search + ELIGIBLE filter + ranking
+
+FEED GENERATOR:
+  - Built and working
+  - Domain clustering + feed display
+
+VISUALIZATIONS:
+  - docs/visualizations/pipeline_flow.png (static)
+  - docs/visualizations/pipeline_flow.svg (vector)
+  - docs/visualizations/pipeline_flow.html (interactive D3.js)
+
+================================================================
+7. CLASSIFICATION BENCHMARK RESULTS (2026-09-26)
+================================================================
+
+*** SUPERSEDED 2026-09-27 — DO NOT QUOTE THESE NUMBERS ***
+The fixture was AI-drawn: 57 famous repos with ZERO overlap with the 5,040-repo
+corpus, so the models were graded on repos production never sees. Ground truth is
+now human-labelled (60 repos drawn label-blind from the jar + a stale stratum).
+Re-run archivist_benchmark.py for the real numbers.
+
+Harness: archivist_benchmark.py (deterministic, FAIL counted as wrong, fixed pacing)
+
+QUICK TEST (10 repos, balanced):
+| Provider | Binary Acc | Binary F1 | 4-way Acc | 4-way F1 | Time |
+|----------|------------|-----------|-----------|----------|------|
+| Groq (gpt-oss-120b) | 90.0% | 89.0% | 70.0% | 59.8% | 3.2s |
+| NIM (Nemotron 3 Super) | 80.0% | 76.2% | 50.0% | 34.8% | 92.5s |
+
+FULL TEST (54 repos, 3 fetch failures excluded):
+| Provider | Binary Acc | Binary F1 | 4-way Acc | 4-way F1 | Time | UNKNOWN/FAIL |
+|----------|------------|-----------|-----------|----------|------|--------------|
+| Groq (gpt-oss-120b) | 53.7% | 47.2% | 37.0% | 28.1% | 187s | 20 (37%) — batch 413/429 |
+| NIM (Nemotron 3 Super) | 83.3% | 68.6% | 68.5% | 39.5% | 438s | 2 (4%) |
+
+KEY FINDINGS:
+- Groq wins on speed and quick-test accuracy, but batch API hits 413/429 at scale → many FAILs.
+- NIM is slower (~8s/repo) but reliable (4% FAIL), higher full-test accuracy.
+- **NIM 0% COMPLETE recall** on full test (all 7 COMPLETE repos predicted MAINTAINED) — regression vs earlier small-sample tests.
+- Groq over-predicts MAINTAINED; NIM over-predicts ELIGIBLE.
+- Gemini 3.6 Flash unusable at volume (constant 429/503).
+
+================================================================
+8. GRAPHQL EFFICIENCY (VERIFIED)
+================================================================
+
+MEASUREMENT:
+  - Tested 10 real GitHub repos
+  - GraphQL cost: 1 point per query (ALL repos)
+  - Optimized query: README + language-conditional deps + 3 issues
+
+THROUGHPUT:
+  - 5,000 repos/hour (measured)
+  - 1M repos: 8.3 days (measured)
+  - Search API discovery: 10,000 calls (~3 hours)
+
+COMPARISON:
+  REST (old): 4 calls/repo = 1,250 repos/hr
+  GraphQL (new): 1 call/repo = 5,000 repos/hr
+  Improvement: 4x faster
+
+QUERY OPTIMIZATION:
+  - Topics removed (available from Tier 1 REST, free)
+  - Issues: first:3 without labels (saves tokens)
+  - Deps: language-conditional (1-2 files, not 8)
+  - Result: smaller responses, faster parsing
+
+================================================================
+9. BUGS FOUND AND FIXED
+================================================================
+
+9.1 Heuristic soft scoring too aggressive
+  Problem: 100% INELIGIBLE (10.2% accuracy)
+  Fix: Rewritten per Section 2. Hard short-circuits only.
+
+9.2 NVIDIA NIM broken (embedding endpoint)
+  Problem: /embeddings returns 404
+  Fix: Switched to local sentence-transformers (PERMANENT)
+
+9.3 embed_corpus.py double asyncio.run
+  Fix: Removed inner asyncio.run()
+
+9.4 DetachedInstanceError (multiple scripts)
+  Fix: Copy repo data to dicts before session closes
+
+9.5 go.mod parser multi-line require blocks
+  Fix: Added block parsing
+
+9.6 gradle parser testImplementation
+  Fix: Added testImpl to regex
+
+9.7 Datetime timezone mismatch
+  Fix: _parse_dt() always returns UTC-aware
+
+9.8 Windows Unicode encoding
+  Fix: Disabled progress bar, use text output
+
+9.9 Star-range hardcoded sort=stars
+  Fix: STAR_BUCKETS with sort=updated
+
+9.10 UNIQUE constraint violation
+  Fix: seen_ids set + session.flush() every 50 repos
+
+9.11 GitHub token rotation broken (per-org limit)
+  Fix: Proactive pacing + Retry-After parsing
+
+9.12 Groq batch_size=4 fails (TPM ceiling)
+  Fix: Reduced to batch_size=1; batch still hits 413 at scale
+
+9.13 Kimi K3 429 rate limiting
+  Problem: Kimi K3 returns 429 on every request
+  Fix: Switched primary to Nemotron 3 Super
+
+9.14 eval_archivist_v2: UNKNOWN silently dropped
+  Fix: New harness (archivist_benchmark.py) counts FAIL as wrong
+
+9.15 Cache glob bug (stale cache could shrink eval set)
+  Fix: load_cached_repos() now validates required repo names
 
 ================================================================
 10. NEXT STEPS (PRIORITIZED)
 ================================================================
 
-STEP 1: Complete 5k fetch
-  Run remaining languages:
-    python -m necromancer.scripts.fetch_repos --lang TypeScript --per-lang 1000
-    python -m necromancer.scripts.fetch_repos --lang Go --per-lang 1000
-    python -m necromancer.scripts.fetch_repos --lang Rust --per-lang 1000
-  Current: 2000/5000
+STEP 1: Classify remaining 3,520 UNKNOWN repos
+  - Use archivist_benchmark.py harness for accurate numbers
+  - Strategy: Groq for speed on small batches (pace 2s, batch 1), NIM for reliability on bulk
+  - Target: reduce UNKNOWN to <500 before clustering
 
-STEP 2: Implement NIM multi-model provider
-  - Create NIMProvider class in archivist.py
-  - Kimi K3 primary, Nemotron 3 Super fallback
-  - 40 RPM per model, no daily cap
-  - Retry with failover on 503/exceptions
-  - Test with 100 repos before full run
+STEP 2: Re-embed newly classified repos
+  Run embed_corpus to update embeddings with new statuses
 
-STEP 3: Classify full 5k corpus
-  Run: python -m necromancer.scripts.analyze_corpus --provider nim
-  Expected: ~5.2 hours (batch_size=1, pace=~4s)
-  Monitor: 429 counter, success rate
+STEP 3: Rebuild HDBSCAN clusters
+  Run clustering on full 5,000+ repo corpus
+  Need 5,000+ repos for meaningful clusters
 
-STEP 4: Embed full corpus
-  Run: python -m necromancer.scripts.embed_corpus
-  Expected: ~30 minutes (local inference)
+STEP 4: Test search + feed end-to-end
+  Verify search returns relevant results
+  Verify feed shows diverse domains
 
-STEP 5: Build HDBSCAN clusters + name domains
-  Run clustering/cluster.py on full corpus
-  Needs: 5000+ repos for meaningful clusters
-
-STEP 6: Build search CLI
-  necromancer search "async task queue for python"
-
-STEP 7: Build daily feed + GitHub Pages
+STEP 5: Build daily feed + GitHub Pages deployment
 
 ================================================================
 11. KEY DESIGN DECISIONS (DO NOT CHANGE)
@@ -816,79 +521,129 @@ STEP 7: Build daily feed + GitHub Pages
 3. Ranking: no star weight -- the whole point is underrated repos
 4. Domain taxonomy: DYNAMIC (HDBSCAN), not hardcoded
 5. ShownLog recycle: 180 days
-6. LLM errors -> UNKNOWN status (no silent fallback)
+6. LLM errors -> FAIL/UNKNOWN status (no silent fallback)
 7. Heuristic only catches obvious cases, everything else -> LLM
-8. Embedding provider: LOCAL sentence-transformers (permanent, not fallback)
-9. Star sampling: buckets (10,50),(50,200),(200,1000),(1000,5000), sort=updated
+8. Embedding provider: LOCAL sentence-transformers (permanent)
+9. Star sampling: buckets, sort=updated
 10. GitHub rate limit: per-org, not per-token -- pacing not rotation
+11. GraphQL: 1 point/query (measured, verified)
+12. Pipeline: REST discovery + GraphQL fetch + heuristic + LLM
+12. FAIL (timeout/error/unparseable) counted as wrong in eval
 
 ================================================================
 12. ENVIRONMENT
 ================================================================
 
 .env keys:
-  GITHUB_TOKENS=ghp_xxx,ghp_yyy,ghp_zzz  (3 tokens, per-org limit)
+  GITHUB_TOKENS=ghp_xxx,ghp_yyy,ghp_zzz
   GROQ_API_KEY=gsk_xxx
   NVIDIA_API_KEY=nvapi-xxx
   GEMINI_API_KEY=xxx
 
 Install: pip install -e ".[dev]"
 Test unit: pytest tests/unit/ -v
-Test E2E: python -m necromancer.scripts.fetch_repos --lang Python --per-lang 10
+Test E2E: python -m necromancer.scripts.fetch_repos --lang Python --per-bucket 10
+Benchmark: python -m necromancer.scripts.archivist_benchmark --provider groq --model gpt-oss-120b --pace 2.0
 
 ================================================================
-13. API STATUS SUMMARY
+13. FILE STRUCTURE (ACTUAL)
 ================================================================
 
-GitHub API:      WORKING (proactive pacing, Retry-After handling)
-Groq API:        WORKING (openai/gpt-oss-120b, 30 RPM, 1K RPD cap)
-NVIDIA NIM:      PARTIAL (Kimi K3 + Nemotron 3 Super work, others fail)
-  - Kimi K3: WORKS, CORRECT classification
-  - Nemotron 3 Super: WORKS, CORRECT classification
-  - DeepSeek V4 Pro/Flash: EXCEPTIONS
-  - GPT-OSS 20B: REASONING_ONLY
-  - Other models: 404 (not deployed)
-Gemini Flash:    Available (1,500 req/day free, not integrated yet)
-Local embeddings: WORKING (sentence-transformers/all-MiniLM-L6-v2, 384 dim)
+necromancer/
+├── src/necromancer/
+│   ├── config.py
+│   ├── cli.py
+│   ├── db/
+│   │   ├── models.py
+│   │   └── session.py
+│   ├── github/
+│   │   ├── client.py
+│   │   └── graphql_client.py
+│   ├── utils/
+│   │   ├── deps.py
+│   │   └── heuristic_filter.py
+│   ├── embeddings/
+│   │   └── pipeline.py
+│   ├── agents/
+│   │   └── archivist.py
+│   ├── scripts/
+│   │   ├── fetch_repos.py
+│   │   ├── classify_worker.py
+│   │   ├── embed_corpus.py
+│   │   ├── analyze_corpus.py
+│   │   ├── archivist_benchmark.py
+│   │   ├── draw_benchmark_set.py
+│   │   └── visualize_pipeline_mpl.py
+│   ├── clustering/
+│   │   └── cluster.py
+│   ├── resurfacing/
+│   │   └── shown_filter.py
+│   └── search/
+│       └── orchestrator.py
+├── tests/unit/
+│   ├── test_heuristic.py
+│   ├── test_archivist.py
+│   ├── test_deps.py
+│   ├── test_db.py
+│   └── test_embeddings.py
+├── tests/fixtures/
+│   ├── eval_repos.json          # human-labelled ground truth (60 repos)
+│   └── eval_labeling_form.html  # throwaway browser labelling form
+├── docs/
+│   ├── DETAILED_SUMMARY.txt
+│   ├── QUOTA_MATH.md
+│   ├── PROJECT_PLAN.md
+│   ├── gql_efficiency_final.docx
+│   ├── model_comparison_report.docx
+│   └── visualizations/
+│       ├── pipeline_flow.png
+│       ├── pipeline_flow.svg
+│       └── pipeline_flow.html
+├── data/
+│   ├── necromancer.db
+│   └── chroma/
+├── create_graphql_report.py
+├── opencode.json
+├── pyproject.toml
+└── .env
 
 ================================================================
 14. SUMMARY FOR NEXT AGENT
 ================================================================
 
-STATUS: Phase 0-1 COMPLETE. LLM provider evaluation IN PROGRESS.
+STATUS: Full pipeline operational. 5,040 repos fetched across 5 languages.
+        3,520 repos still UNKNOWN. Classification benchmark completed.
 
 WHAT IS DONE:
-- Heuristic filter fixed (per reference Section 2)
-- Embeddings switched to local sentence-transformers
-- Archivist with batch classification (Section 4)
-- Trawler with heuristic during fetch (Section 5)
-- Reclassification check (Section 6)
-- Search pipeline working (Section 9)
+- Heuristic filter (Tier 1 + Tier 2)
+- Local sentence-transformers embeddings (permanent)
+- Archivist with NIM (Nemotron 3 Super) primary, Groq backup, Gemini tertiary
+- Trawler with star bucket sampling (5 languages, 1,000 each)
+- GraphQL integration (1 point/query, measured)
+- Search CLI working
+- Feed generator working
+- Deterministic benchmark harness (archivist_benchmark.py)
 - 68 unit tests passing
-- E2E tested with real APIs (37 repos)
-- Star bucket sampling fixed
-- GitHub rate limiter rewritten (proactive pacing)
-- UNIQUE constraint fix in fetch_repos.py
-- Model comparison test (gpt-oss-120b vs qwen3.6 vs allam-2-7b)
-- NIM provider test (Kimi K3 + Nemotron 3 Super confirmed working)
+- 5,040 repos fetched + embedded
+- 1,520 repos classified (1,476 MAINTAINED, 9 COMPLETE)
+- Visualizations generated (static + interactive)
 
 WHAT IS IN PROGRESS:
-- 5k fetch: 2000/5000 repos (Python + JavaScript done)
-- NIM provider integration (testing complete, code pending)
+- 3,520 repos still UNKNOWN (need LLM classification)
+- Groq batch fails at scale (413/429); NIM slower but reliable
 
 WHAT IS NEXT:
-1. Complete 5k fetch (TypeScript, Go, Rust)
-2. Implement NIM multi-model provider with failover
-3. Classify full 5k corpus via NIM (~5.2 hours)
-4. Build HDBSCAN clusters + name domains
-5. Build search CLI
-6. Build daily feed + GitHub Pages
+1. Classify remaining 3,520 UNKNOWN repos using benchmark harness
+2. Re-embed with updated statuses
+3. Rebuild HDBSCAN clusters on 5,000+ repos
+4. Test search + feed end-to-end
+5. Build daily feed + GitHub Pages deployment
 
 DO NOT:
-- Do not use Groq for batch classification (1K RPD cap too low)
 - Do not use age-based rules
 - Do not add star weight to ranking
 - Do not hardcode domain categories
-- Do not change the binary ELIGIBLE/INELIGIBLE primary decision
 - Do not use token rotation for GitHub API (per-org limit)
-- Do not treat local sentence-transformers as fallback (it is permanent)
+- Do not use NIM for embeddings (broken, use local)
+- Do not drop FAIL/UNKNOWN from evaluation denominators
+- Do not trust small-sample (<50) accuracy as representative

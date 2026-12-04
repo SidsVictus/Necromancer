@@ -144,6 +144,69 @@ class TestSoftSignals:
         assert result.status == RepoStatus.ABANDONED
 
 
+class TestLinkDumpDetection:
+    def _repo(self, tmp_db, readme, github_id=77777, **kw):
+        repo = Repo(
+            github_id=github_id,
+            full_name=kw.pop("full_name", "test/linkdump"),
+            description=kw.pop("description", "A curated list of my stars, updated automatically"),
+            stars=43,
+            readme=readme,
+            license=kw.pop("license", "MIT"),
+            deps=kw.pop("deps", '{"pkg": "1.0"}'),
+            size_kb=kw.pop("size_kb", 100),
+            status=RepoStatus.UNKNOWN,
+            **kw,
+        )
+        tmp_db.add(repo)
+        tmp_db.commit()
+        return repo
+
+    @staticmethod
+    def _dump_readme(n_links=60):
+        return "\n".join(f"- [proj{i}](https://github.com/u/{i})" for i in range(n_links))
+
+    def test_pure_link_dump_is_generated_and_skips_llm(self, tmp_db):
+        repo = self._repo(tmp_db, self._dump_readme())
+        result = heuristic_classify(repo)
+        assert result is not None
+        assert result.status == RepoStatus.GENERATED
+        assert result.confidence == 0.9
+        assert "link-ratio 100%" in result.reasons[0]
+        assert should_skip_llm(result) is True
+
+    def test_link_dump_beats_license_deps_and_size_signals(self, tmp_db):
+        """A dump with license+deps+normal size would otherwise reach the LLM."""
+        repo = self._repo(tmp_db, self._dump_readme())
+        result = heuristic_classify(repo)
+        assert result is not None
+        assert result.status == RepoStatus.GENERATED
+
+    def test_just_below_threshold_is_not_flagged(self, tmp_db):
+        lines = [f"- [a{i}](https://x.com/{i})" for i in range(59)]
+        lines += [f"Prose sentence number {i} about the tool." for i in range(41)]
+        repo = self._repo(tmp_db, "\n".join(lines), github_id=77778)
+        result = heuristic_classify(repo)
+        assert result is None or result.status != RepoStatus.GENERATED
+
+    def test_prose_readme_is_not_flagged(self, healthy_repo):
+        result = heuristic_classify(healthy_repo)
+        assert result is None or result.status != RepoStatus.GENERATED
+
+    def test_short_high_ratio_readme_still_reaches_llm(self, tmp_db):
+        """Plugin/nav list (dprint: 70% of 37 lines) must not be called a dump."""
+        lines = [f"- [plug{i}](https://x.com/{i})" for i in range(26)]
+        lines += [f"Prose line number {i} about the tool." for i in range(11)]
+        repo = self._repo(tmp_db, "\n".join(lines), github_id=77780)
+        result = heuristic_classify(repo)
+        assert result is None or result.status != RepoStatus.GENERATED
+
+    def test_missing_readme_is_not_flagged(self, tmp_db):
+        repo = self._repo(tmp_db, None, github_id=77779, license=None, deps=None, size_kb=5)
+        result = heuristic_classify(repo)
+        assert result is None or result.status != RepoStatus.GENERATED
+
+
 class TestShouldSkipLlm:
     def test_skip_dead_high_confidence(self):
         result = HeuristicResult(RepoStatus.DEAD, 1.0, ["archived"])
@@ -152,6 +215,14 @@ class TestShouldSkipLlm:
     def test_skip_abandoned_high_confidence(self):
         result = HeuristicResult(RepoStatus.ABANDONED, 0.8, ["signals"])
         assert should_skip_llm(result) is True
+
+    def test_skip_generated_high_confidence(self):
+        result = HeuristicResult(RepoStatus.GENERATED, 0.9, ["link dump"])
+        assert should_skip_llm(result) is True
+
+    def test_no_skip_generated_low_confidence(self):
+        result = HeuristicResult(RepoStatus.GENERATED, 0.7, ["link dump"])
+        assert should_skip_llm(result) is False
 
     def test_no_skip_unknown(self):
         result = HeuristicResult(RepoStatus.UNKNOWN, 0.0, [])

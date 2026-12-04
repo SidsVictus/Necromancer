@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Necromancer Pipeline Flow</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --fg: #f0f6fc;
+      --muted: #8b949e;
+      --accent1: #58a6ff;
+      --accent2: #f0883e;
+      --accent3: #3fb950;
+      --accent4: #a371f7;
+      --card: #161b22;
+      --border: #30363d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 24px;
+      background: var(--bg); color: var(--fg);
+      font-family: 'Segoe UI', system-ui, monospace;
+      min-height: 100vh;
+    }
+    .container { max-width: 1400px; margin: 0 auto; }
+    h1 { text-align: center; margin-bottom: 8px; font-weight: 600; }
+    .subtitle { text-align: center; color: var(--muted); margin-bottom: 24px; font-size: 14px; }
+    #canvas { width: 100%; height: 520px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; }
+    .legend { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; margin-top: 16px; font-size: 12px; }
+    .legend-item { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+    .legend-dot { width: 12px; height: 12px; border-radius: 3px; }
+    .controls { display: flex; gap: 12px; justify-content: center; margin: 16px 0; flex-wrap: wrap; }
+    button { background: var(--card); border: 1px solid var(--border); color: var(--fg); padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; transition: all 0.15s; }
+    button:hover { background: var(--border); }
+    button.active { background: var(--accent1); border-color: var(--accent1); }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 16px; }
+    .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+    .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat-value { font-size: 20px; font-weight: 600; margin-top: 4px; font-family: monospace; }
+    .node:hover { filter: brightness(1.2); cursor: pointer; }
+    .edge-path { fill: none; stroke: var(--muted); stroke-width: 2.5; marker-end: url(#arrowhead); transition: stroke 0.2s; }
+    .edge-path.active { stroke: var(--accent1); stroke-width: 3.5; }
+    .node-group { transition: opacity 0.2s; }
+    .node-group.dimmed { opacity: 0.3; }
+    .tooltip { position: absolute; background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 12px; pointer-events: none; z-index: 100; font-size: 12px; min-width: 180px; box-shadow: 0 8px 24px rgba(0,0,0,0.4); opacity: 0; transition: opacity 0.15s; }
+    .tooltip.visible { opacity: 1; }
+    .tooltip-title { font-weight: 600; margin-bottom: 6px; }
+    .tooltip-row { display: flex; justify-content: space-between; gap: 12px; margin: 4px 0; }
+    .tooltip-key { color: var(--muted); }
+    .stage-badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 600; text-transform: uppercase; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Necromancer Pipeline Flow</h1>
+    <p class="subtitle">Repo Discovery → Enrichment → Classification → Serving</p>
+
+    <div class="controls">
+      <button id="btnAll" class="active" onclick="showAll()">All Stages</button>
+      <button onclick="filterStage('discovery')">Discovery</button>
+      <button onclick="filterStage('enrichment')">Enrichment</button>
+      <button onclick="filterStage('classification')">Classification</button>
+      <button onclick="filterStage('serving')">Serving</button>
+    </div>
+
+    <svg id="canvas"></svg>
+
+    <div class="legend" id="legend"></div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="tooltip" id="tooltip"></div>
+  </div>
+
+  <script>
+    // Pipeline data
+    const stages = [
+      { id: 0, label: "GitHub REST\nSearch API", type: "discovery", desc: "Search repos by language + star buckets\n100 results/page • 30 req/min org limit", metrics: "~10K calls for 1M candidates\n~3 hours" },
+      { id: 1, label: "Tier 1 Filter\n(REST metadata)", type: "filter", desc: "Hard rejects on REST response:\n• archived=true\n• deprecated in description\n• no longer maintained", metrics: "Free • Instant\n~5-15% rejected" },
+      { id: 2, label: "GraphQL Fetch\n(1 pt/query)", type: "enrichment", desc: "README + language-conditional deps\n+ 3 issues (no labels)\nOptimized query", metrics: "1 point/query • 5,000/hr\n8.3 days for 1M repos" },
+      { id: 3, label: "Tier 2 Filter\n(GraphQL response)", type: "filter", desc: "Hard rejects: README starts with deprecated\nSoft signals (+1 each):\n• README <100 chars\n• No deps found\n• WIP markers\n≥3 soft = reject", metrics: "Free • Instant\n~10-20% rejected" },
+      { id: 4, label: "LLM Classify\n(Nemotron/Groq)", type: "classification", desc: "Binary: ELIGIBLE vs INELIGIBLE\n4-way: COMPLETE/MAINTAINED/ABANDONED/DEAD\nPrompt with 4 contrastive examples", metrics: "Nemotron: 40 RPM, no daily cap\nGroq: 30 RPM, 200K TPD cap" },
+      { id: 5, label: "Store in DB\n+ Embed", type: "serving", desc: "SQLite (repos, domains, feed, shown_log)\nChromaDB vector embeddings\nLocal sentence-transformers", metrics: "384-dim embeddings\nAll-MiniLM-L6-v2" },
+      { id: 6, label: "Vector Search\n(ChromaDB)", type: "serving", desc: "Semantic similarity search\nMetadata filters (language, status)\nTop-k retrieval", metrics: "Sub-100ms queries\nCosine similarity" },
+      { id: 7, label: "Search CLI /\nFeed Generator", type: "serving", desc: "On-demand: Interpreter → Scout → Curator\nDaily: Domain picker → Rank → Blurb\nHTMX frontend planned", metrics: "Search: ~2 LLM calls\nFeed: Daily batch" },
+    ];
+
+    const edges = [
+      { source: 0, target: 1 },
+      { source: 1, target: 2 },
+      { source: 2, target: 3 },
+      { source: 3, target: 4 },
+      { source: 4, target: 5 },
+      { source: 5, target: 6 },
+      { source: 6, target: 7 },
+    ];
+
+    const stageGroups = {
+      discovery: { nodes: [0,1], label: "DISCOVERY", color: "#58a6ff", desc: "REST Search API finds candidates by language + star buckets. Tier 1 filter removes obviously dead repos before any GraphQL call." },
+      enrichment: { nodes: [2,3], label: "ENRICHMENT", color: "#f0883e", desc: "GraphQL fetches full details (README, deps, issues) at 1 point/query. Tier 2 filter catches low-quality content." },
+      classification: { nodes: [4], label: "CLASSIFICATION", color: "#a371f7", desc: "LLM classifies survivors as ELIGIBLE (COMPLETE/MAINTAINED) or INELIGIBLE (ABANDONED/DEAD)." },
+      serving: { nodes: [5,6,7], label: "SERVING", color: "#58a6ff", desc: "Embeddings stored in ChromaDB. Search CLI and daily feed generator serve results to users." },
+    };
+
+    const typeColors = {
+      discovery: "#58a6ff",
+      enrichment: "#f0883e",
+      filter: "#3fb950",
+      classification: "#a371f7",
+      serving: "#58a6ff",
+    };
+
+    const typeLabels = {
+      discovery: "REST Discovery",
+      enrichment: "GraphQL Fetch",
+      filter: "Heuristic Filter",
+      classification: "LLM Classification",
+      serving: "Storage & Serve",
+    };
+
+    // SVG setup
+    const svg = d3.select("#canvas");
+    const width = 1400;
+    const height = 520;
+    const nodeRadius = 55;
+    const nodeY = height / 2;
+
+    // Layout positions
+    const spacing = 160;
+    const startX = 100;
+    stages.forEach((d, i) => {
+      d.x = startX + i * spacing;
+      d.y = nodeY;
+    });
+
+    // Arrowhead marker
+    svg.append("defs").append("marker")
+      .attr("id", "arrowhead")
+      .attr("viewBox", "0 -5 10 10")
+      .attr("refX", 25)
+      .attr("refY", 0)
+      .attr("orient", "auto")
+      .attr("markerWidth", 8)
+      .attr("markerHeight", 8)
+      .append("path")
+      .attr("d", "M0,-5 L10,0 L0,5")
+      .attr("fill", "#8b949e");
+
+    // Tooltip
+    const tooltip = d3.select("#tooltip");
+
+    // Draw edges
+    const edgeGroup = svg.append("g").attr("class", "edges");
+    edges.forEach(e => {
+      const s = stages[e.source];
+      const t = stages[e.target];
+      const path = edgeGroup.append("path")
+        .attr("class", "edge-path")
+        .attr("d", `M ${s.x + nodeRadius},${s.y} L ${t.x - nodeRadius},${t.y}`)
+        .attr("stroke", "#8b949e")
+        .attr("stroke-width", 2.5)
+        .attr("marker-end", "url(#arrowhead)");
+    });
+
+    // Group brackets
+    const bracketGroup = svg.append("g").attr("class", "brackets");
+    Object.entries(stageGroups).forEach(([key, g]) => {
+      const first = stages[g.nodes[0]];
+      const last = stages[g.nodes[g.nodes.length - 1]];
+      const bx1 = first.x - 80;
+      const bx2 = last.x + 80;
+      const by = nodeY - 180;
+
+      bracketGroup.append("path")
+        .attr("d", `M ${bx1},${by} L ${bx1},${by - 15} L ${bx2},${by - 15} L ${bx2},${by}`)
+        .attr("fill", "none")
+        .attr("stroke", g.color)
+        .attr("stroke-width", 2.5);
+
+      bracketGroup.append("text")
+        .attr("x", (bx1 + bx2) / 2)
+        .attr("y", by - 25)
+        .attr("text-anchor", "middle")
+        .attr("fill", g.color)
+        .attr("font-size", "11px")
+        .attr("font-weight", "600")
+        .attr("font-family", "monospace")
+        .text(g.label);
+    });
+
+    // Nodes
+    const nodeGroup = svg.append("g").attr("class", "nodes");
+    const node = nodeGroup.selectAll(".node-group")
+      .data(stages)
+      .enter()
+      .append("g")
+      .attr("class", d => `node-group ${d.type}`)
+      .attr("transform", d => `translate(${d.x},${d.y})`)
+      .on("mouseover", (event, d) => showTooltip(event, d))
+      .on("mousemove", (event) => moveTooltip(event))
+      .on("mouseout", hideTooltip)
+      .on("click", (event, d) => highlightNode(d.id));
+
+    // Node shapes
+    node.append("rect")
+      .attr("class", "node-shape")
+      .attr("x", -nodeRadius)
+      .attr("y", -nodeRadius * 0.7)
+      .attr("width", nodeRadius * 2)
+      .attr("height", nodeRadius * 1.4)
+      .attr("rx", 12)
+      .attr("ry", 12)
+      .attr("fill", d => typeColors[d.type])
+      .attr("stroke", "#fff")
+      .attr("stroke-width", 2);
+
+    // Diamond for filters
+    node.filter(d => d.type === "filter")
+      .select(".node-shape")
+      .remove();
+
+    node.filter(d => d.type === "filter")
+      .append("polygon")
+      .attr("class", "node-shape")
+      .attr("points", `${-nodeRadius},0 ${0},-${nodeRadius * 0.7} ${nodeRadius},0 ${0},${nodeRadius * 0.7}`)
+      .attr("fill", d => typeColors[d.type])
+      .attr("stroke", "#fff")
+      .attr("stroke-width", 2);
+
+    // Hexagon for enrichment
+    node.filter(d => d.type === "enrichment")
+      .select(".node-shape")
+      .remove();
+
+    node.filter(d => d.type === "enrichment")
+      .append("polygon")
+      .attr("class", "node-shape")
+      .attr("points", d3.range(6).map(i => {
+        const angle = (i * Math.PI / 3) - Math.PI / 6;
+        return `${nodeRadius * 1.1 * Math.cos(angle)},${nodeRadius * 0.8 * Math.sin(angle)}`;
+      }).join(" "))
+      .attr("fill", d => typeColors[d.type])
+      .attr("stroke", "#fff")
+      .attr("stroke-width", 2);
+
+    // Labels
+    node.append("text")
+      .attr("class", "node-label")
+      .attr("text-anchor", "middle")
+      .attr("fill", "#fff")
+      .attr("font-size", "10px")
+      .attr("font-weight", "600")
+      .attr("font-family", "monospace")
+      .selectAll("tspan")
+      .data(d => d.label.split("\n"))
+      .enter()
+      .append("tspan")
+      .attr("x", 0)
+      .attr("dy", (_, i) => i === 0 ? "-0.4em" : "1.2em")
+      .text(d => d);
+
+    // Stage badges
+    node.append("text")
+      .attr("class", "stage-badge")
+      .attr("x", 0)
+      .attr("y", nodeRadius * 0.85)
+      .attr("text-anchor", "middle")
+      .attr("fill", "#fff")
+      .attr("font-size", "8px")
+      .attr("font-weight", "600")
+      .attr("font-family", "monospace")
+      .text(d => d.type.toUpperCase());
+
+    // Legend
+    const legendContainer = d3.select("#legend");
+    Object.entries(typeLabels).forEach(([type, label]) => {
+      const item = legendContainer.append("div").attr("class", "legend-item");
+      item.append("div")
+        .attr("class", "legend-dot")
+        .style("background", typeColors[type]);
+      item.append("span").text(label);
+    });
+
+    // Stats cards
+    const statsContainer = d3.select("#stats");
+    const stats = [
+      { label: "Total Stages", value: stages.length },
+      { label: "GraphQL Cost", value: "1 pt/query" },
+      { label: "Throughput", value: "5,000 repos/hr" },
+      { label: "1M Repos Time", value: "8.3 days" },
+      { label: "Heuristic Filters", value: "2 tiers" },
+      { label: "Binary Decision", value: "ELIGIBLE / INELIGIBLE" },
+    ];
+    stats.forEach(s => {
+      const card = statsContainer.append("div").attr("class", "stat-card");
+      card.append("div").attr("class", "stat-label").text(s.label);
+      card.append("div").attr("class", "stat-value").text(s.value);
+    });
+
+    // Interactions
+    let highlightedId = null;
+
+    function showTooltip(event, d) {
+      const html = `
+        <div class="tooltip-title">${d.label.replace(/\n/g, " ")}</div>
+        <div class="stage-badge" style="background:${typeColors[d.type]}">${d.type.toUpperCase()}</div>
+        <div class="tooltip-row"><span class="tooltip-key">Description:</span><span>${d.desc.replace(/\n/g, "<br>")}</span></div>
+        <div class="tooltip-row"><span class="tooltip-key">Metrics:</span><span>${d.metrics.replace(/\n/g, "<br>")}</span></div>
+      `;
+      tooltip.html(html).classed("visible", true);
+      moveTooltip(event);
+    }
+
+    function moveTooltip(event) {
+      const rect = document.getElementById("canvas").getBoundingClientRect();
+      tooltip.style("left", (event.clientX - rect.left + 16) + "px")
+             .style("top", (event.clientY - rect.top - 80) + "px");
+    }
+
+    function hideTooltip() {
+      tooltip.classed("visible", false);
+    }
+
+    function highlightNode(id) {
+      highlightedId = highlightedId === id ? null : id;
+      updateHighlights();
+    }
+
+    function updateHighlights() {
+      node.classed("dimmed", d => highlightedId !== null && d.id !== highlightedId && !isConnected(d.id, highlightedId));
+      edgeGroup.selectAll(".edge-path").classed("active", e => highlightedId !== null && (e.source === highlightedId || e.target === highlightedId));
+    }
+
+    function isConnected(a, b) {
+      return edges.some(e => (e.source === a && e.target === b) || (e.source === b && e.target === a));
+    }
+
+    function showAll() {
+      highlightedId = null;
+      d3.selectAll(".controls button").classed("active", false);
+      d3.select("#btnAll").classed("active", true);
+      node.classed("dimmed", false);
+      edgeGroup.selectAll(".edge-path").classed("active", false);
+    }
+
+    function filterStage(type) {
+      highlightedId = null;
+      d3.selectAll(".controls button").classed("active", false);
+      event.target.classed("active", true);
+      const group = stageGroups[type];
+      node.classed("dimmed", d => !group.nodes.includes(d.id));
+      edgeGroup.selectAll(".edge-path").classed("active", e => group.nodes.includes(e.source) && group.nodes.includes(e.target));
+    }
+
+    // Keyboard support
+    d3.select(window).on("keydown", (event) => {
+      if (event.key === "Escape") showAll();
+    });
+  </script>
+</body>
+</html>

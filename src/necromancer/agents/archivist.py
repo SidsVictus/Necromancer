@@ -13,6 +13,12 @@ from loguru import logger
 from necromancer.config import settings
 from necromancer.db.models import Repo, RepoStatus
 from necromancer.utils.heuristic_filter import heuristic_classify, should_skip_llm, HeuristicResult
+from necromancer.utils.readme_stats import (
+    LINK_DUMP_PCT,
+    MIN_LINK_LINES,
+    link_line_count,
+    link_line_pct,
+)
 
 
 @dataclass
@@ -22,14 +28,30 @@ class ArchivistResult:
     heuristic: Optional[HeuristicResult] = None
 
 
-ARCHIVIST_PROMPT = """Classify this GitHub repo as ELIGIBLE (usable, finished) or INELIGIBLE (abandoned, dead).
+ARCHIVIST_PROMPT = """Classify this GitHub repo as ELIGIBLE (usable, finished) or INELIGIBLE (abandoned, dead, generated junk).
 Do NOT use commit recency alone. A finished tool can be old and still ELIGIBLE.
+Bots can push forever: recent commits do NOT prove a human maintains a repo.
+
+sub_status choices:
+  MAINTAINED - alive, a human is still evolving it
+  COMPLETE   - scope-bound and finished; old is fine
+  ABANDONED  - was useful, neglected mid-life
+  DEAD       - archived, EOL, superseded, empty or spam
+  GENERATED  - bot-produced link dump / star list: no original content
 
 OUTPUT ONLY A JSON OBJECT. No explanation, no thinking, no markdown.
-{{"eligibility": "ELIGIBLE|INELIGIBLE", "sub_status": "COMPLETE|MAINTAINED|ABANDONED|DEAD", "reason": "..."}}
+{{"eligibility": "ELIGIBLE|INELIGIBLE", "sub_status": "COMPLETE|MAINTAINED|ABANDONED|DEAD|GENERATED", "reason": "..."}}
 
 Input:
-README: {readme}
+Name: {full_name}
+Description: {description}
+Language: {language}; Stars: {stars}; Size: {size_kb} KB; License: {license}; Created: {created_at}
+Topics: {topics}
+Top-level files: {file_tree}
+README link-ratio: {link_ratio}% of lines are "- [name](url)" bullets ({link_count} such lines;
+  >= {link_dump_pct}% AND >= {min_link_lines} lines = generated link dump. A short README that is
+  only a nav/plugin/feature list is NOT a dump.)
+README ({readme_len} chars total, first 2000 shown): {readme}
 Dependencies: {deps}
 Last commit: {last_commit_days} days ago
 Open issues (sample): {issues}"""
@@ -38,13 +60,17 @@ BATCH_PROMPT_HEADER = """You are a senior engineer classifying GitHub repositori
 Classify each repo as ELIGIBLE or INELIGIBLE.
 
 CRITICAL RULE: Do NOT use commit recency alone. A finished, scope-bound tool with no open TODOs
-can be years old and still ELIGIBLE.
+can be years old and still ELIGIBLE. A bot can push on a schedule forever, so recent commits
+alone do not prove a human maintains a repo.
 
 ELIGIBLE = finished-and-useful OR actively maintained.
-INELIGIBLE = abandoned mid-way OR empty/spam.
+INELIGIBLE = abandoned mid-way OR empty/spam OR generated content (link dump, star list).
+
+sub_status: MAINTAINED, COMPLETE, ABANDONED, DEAD, or GENERATED
+(GENERATED = README is mostly "- [name](url)" bullets / description says curated-or-auto-updated list).
 
 Return a JSON ARRAY with one object per repo, in the same order as input.
-Each object: {{"repo_id": <number>, "eligibility": "ELIGIBLE|INELIGIBLE", "sub_status": "COMPLETE|MAINTAINED|ABANDONED|DEAD", "reason": "..."}}
+Each object: {{"repo_id": <number>, "eligibility": "ELIGIBLE|INELIGIBLE", "sub_status": "COMPLETE|MAINTAINED|ABANDONED|DEAD|GENERATED", "reason": "..."}}
 
 Repos to classify:
 """
@@ -487,7 +513,27 @@ class Archivist:
         if len(readme) > 2000:
             readme = readme[:2000] + "..."
 
+        topics_raw = repo.topics or ""
+        try:
+            topics_str = ", ".join(str(t) for t in json.loads(topics_raw)) or "none"
+        except (ValueError, TypeError):
+            topics_str = topics_raw[:300] or "none"
+
         return ARCHIVIST_PROMPT.format(
+            full_name=repo.full_name,
+            description=(repo.description or "(no description)")[:500],
+            language=repo.language or "unknown",
+            stars=repo.stars or 0,
+            size_kb=repo.size_kb if repo.size_kb is not None else "unknown",
+            license=repo.license or "none",
+            created_at=str(repo.created_at or "unknown")[:10],
+            topics=topics_str,
+            file_tree=repo.file_tree or "(not fetched)",
+            link_ratio=link_line_pct(repo.readme),
+            link_count=link_line_count(repo.readme),
+            link_dump_pct=LINK_DUMP_PCT,
+            min_link_lines=MIN_LINK_LINES,
+            readme_len=len(repo.readme or ""),
             readme=readme,
             deps=deps_str,
             last_commit_days=last_commit_days,
@@ -521,7 +567,11 @@ class Archivist:
         """Parse LLM JSON response into ArchivistResult."""
         primary = result.get("eligibility", result.get("status", "UNKNOWN"))
         sub = result.get("sub_status", "UNKNOWN")
-        if primary == "ELIGIBLE":
+        if sub == "GENERATED":
+            # Content type beats the model's own eligibility vote: a link dump is
+            # INELIGIBLE even if the model noticed the repo pushes on a schedule.
+            status = RepoStatus.GENERATED
+        elif primary == "ELIGIBLE":
             if sub == "COMPLETE":
                 status = RepoStatus.COMPLETE
             elif sub == "MAINTAINED":
@@ -564,8 +614,17 @@ class Archivist:
             if len(readme) > 1500:
                 readme = readme[:1500] + "..."
 
+            size_str = f"{repo.size_kb}KB" if repo.size_kb is not None else "unknown"
+
             parts.append(
                 f"REPO {i}: {repo.full_name}\n"
+                f"Description: {(repo.description or '(no description)')[:300]}\n"
+                f"Meta: language={repo.language or 'unknown'} stars={repo.stars or 0} "
+                f"size={size_str} license={repo.license or 'none'}\n"
+                f"Top-level files: {repo.file_tree or '(not fetched)'}\n"
+                f"README link-ratio: {link_line_pct(repo.readme)}% of lines are link bullets "
+                f"({link_line_count(repo.readme)} such lines; >= {LINK_DUMP_PCT}% and "
+                f">= {MIN_LINK_LINES} lines = generated link dump)\n"
                 f"README: {readme}\n"
                 f"Dependencies: {deps_str}\n"
                 f"Last commit: {last_commit_days} days ago\n"
@@ -631,4 +690,7 @@ async def get_archivist(provider: str = "groq") -> Archivist:
         return Archivist(GroqProvider())
     if provider == "nim":
         return Archivist(NIMProvider())
+    if provider == "gemini":
+        from necromancer.agents.gemini_provider import GeminiProvider
+        return Archivist(GeminiProvider())
     return Archivist(NVIDIAProvider())

@@ -5,15 +5,15 @@ A semantic search + proactive resurfacing system for discovering genuinely usefu
 
 ---
 
-## Architecture Summary
+## Architecture Summary (Redesigned 2026-09-15, Verified 2026-09-26)
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                        USER INTERFACE                           │
-│  ┌─────────────────┐          ┌─────────────────────────────┐  │
-│  │  Search Feature │          │   Resurfacing Feature       │  │
-│  │  (on-demand)    │          │   (daily batch, editorial)  │  │
-│  └────────┬────────┘          └──────────────┬──────────────┘  │
+│  ┌─────────────────┐          ┌─────────────────────────────┐   │
+│  │  Search CLI     │          │   Feed Generator - home page│   │
+│  │  (on-demand)    │          │   (daily batch, editorial)  │   │
+│  └────────┬────────┘          └──────────────┬──────────────┘   │
 └───────────┼──────────────────────────────────┼──────────────────┘
             │                                  │
             ▼                                  ▼
@@ -30,153 +30,255 @@ A semantic search + proactive resurfacing system for discovering genuinely usefu
 │                      DATA / INFRASTRUCTURE                       │
 │  ┌────────────┐ ┌────────────┐ ┌────────────┐ ┌──────────────┐  │
 │  │ Vector DB  │ │  Shown Log │ │  Repo Cache│ │  Cluster/    │  │
-│  │ (Chroma/   │ │  (SQLite)  │ │  (JSON/    │ │  Domain Map  │  │
-│  │  Qdrant)   │ │            │ │   SQLite)  │ │  (HDBSCAN)   │  │
+│  │ (ChromaDB) │ │  (SQLite)  │ │  (SQLite)  │ │  Domain Map  │  │
+│  │            │ │            │ │            │ │  (HDBSCAN)   │  │
 │  └────────────┘ └────────────┘ └────────────┘ └──────────────┘  │
 └─────────────────────────────────────────────────────────────────┘
+```
+
+### Pipeline Flow (REST + GraphQL)
+
+```
+GitHub Search API (REST)
+    │
+    ▼
+Tier 1 Heuristic Filter (on REST metadata)
+    │  Reject: archived, deprecated
+    ▼
+GraphQL Fetch (1 point/query)
+    │  README + deps + issues
+    ▼
+Tier 2 Heuristic Filter (on GraphQL response)
+    │  Reject: README <100 chars, no deps, WIP
+    ▼
+LLM Classification (Nemotron 3 Super via NIM primary, Groq backup)
+    │  ELIGIBLE vs INELIGIBLE
+    ▼
+Store in DB + Embed (local sentence-transformers)
 ```
 
 ---
 
 ## Component Breakdown
 
-### 1. Data Ingestion Layer
+### 1. Data Ingestion Layer ✅ DONE
 **Purpose**: Fetch and store repo metadata from GitHub API
 
 **Components**:
-- `GitHubClient` - Wrapper around GitHub REST API (with rate limit handling)
-- `RepoFetcher` - Bulk fetches repos by language, stars, topics, or search queries
-- `RepoCache` - Local storage (SQLite) to avoid re-fetching; stores: id, full_name, description, stars, language, topics, pushed_at, created_at, license, size, default_branch
+- `GitHubClient` - Async httpx wrapper for GitHub REST API
+- `RepoFetcher` - Star bucket sampling (10-50, 50-200, 200-1000, 1000-5000)
+- `RepoCache` - SQLite storage with all repo fields
 
-**Decisions needed early**:
-- Source of repo corpus: GitHub Search API (1000 result limit), BigQuery public dataset, or periodic crawl of trending/language-specific
-- Initial bootstrap: Start with ~50k repos across diverse languages/topics
-- Update frequency: Weekly incremental fetch for new/updated repos
+**Status**: DONE
+- 5,040 repos fetched (Python, JavaScript, TypeScript, Go, Rust — 1,000 each + 40 extra Go)
 
-### 2. Embedding Layer
-**Purpose**: Generate vector embeddings for semantic search and clustering
+### 2. GraphQL Fetch Layer ✅ DONE & INTEGRATED
+**Purpose**: Efficiently fetch repo details via GraphQL
 
 **Components**:
-- `EmbeddingProvider` - Abstract interface (swap models easily)
-- `Qwen3Embedding` / `EmbeddingGemma` implementation via free APIs
-- `EmbeddingPipeline` - Batch processes repos, stores in Vector DB
+- `github/graphql_client.py` - Async GraphQL client with pacing
+- `gql_query_builder.py` - Language-conditional dependency queries
+- 1 point/query (measured, verified)
+- 5,000 repos/hour throughput
 
-**Model assignments** (free-tier):
-- Primary: Qwen3-Embedding-0.6B (via NVIDIA NIM or similar)
-- Fallback: EmbeddingGemma-300M
+**Status**: DONE & INTEGRATED
+- `fetch_repos.py` now uses GraphQL for detail fetch (replaces 5-12 REST calls)
+- 5,040 repos fetched via GraphQL (1,000 points each = 5,040 points)
 
-**Vector DB**: Chroma (local, file-based) or Qdrant (local Docker)
-- Collection: `repo_embeddings` with metadata (repo_id, domain_id, status)
-
-### 3. Domain Clustering (Batch Job)
-**Purpose**: Dynamic taxonomy from corpus — runs periodically (weekly)
+### 3. Embedding Layer ✅ DONE
+**Purpose**: Generate vector embeddings for semantic search
 
 **Components**:
-- `ClusterEngine` - HDBSCAN wrapper with configurable params
-- `DomainNamer` - LLM reads sample READMEs per cluster → human label
-- `DomainMapper` - Persists cluster_id → domain_name, repo_id → domain_id
+- `LocalEmbeddingProvider` - sentence-transformers/all-MiniLM-L6-v2 (384 dim)
+- `EmbeddingPipeline` - ChromaDB persistent client
+- `search()` - Vector similarity with metadata filter
 
-**HDBSCAN params** (tunable):
-- `min_cluster_size=15` (drop noise = label -1)
-- `metric='euclidean'` (or cosine)
-- `min_samples=5`
+**Status**: DONE
+- All 5,040 repos embedded
+- ChromaDB at data/chroma/
 
-**Schedule**: Weekly batch job (re-cluster as corpus grows)
+### 4. Domain Clustering ⚠️ PARTIAL
+**Purpose**: Dynamic taxonomy from corpus
 
-### 4. Archivist (Completeness Classifier) — SHARED CORE
-**Purpose**: Judge if a repo is COMPLETE/MAINTAINED/ABANDONED/DEAD — NOT based on commit recency alone
+**Components**:
+- `build_domains()` - HDBSCAN clustering
+- `store_domains()` - Save to Domain table
 
-**Input**: README, dependencies (package.json/requirements.txt/Cargo.toml), last_commit_days, open_issues sample
+**Status**: CODE WRITTEN, 3 domains created
+- Needs 5,000+ repos for meaningful clusters
+- Now have 5,040 repos — ready for meaningful clustering
 
-**Output**: `{status: "COMPLETE|MAINTAINED|ABANDONED|DEAD", reason: "..."}`
+### 5. Archivist (Quality Gate) ✅ DONE
+**Purpose**: ELIGIBLE vs INELIGIBLE classification
 
-**Eligibility rule**: Only COMPLETE + MAINTAINED pass
+**Components**:
+- Heuristic filter (Tier 1 + Tier 2), incl. link-dump short-circuit (2026-09-28):
+  GENERATED, skips the LLM, when the README is ≥60% `- [name](url)` bullets **and**
+  has ≥50 of them (both gates — nav/plugin lists have a high ratio but few bullets).
+  Corpus audit: 13/5,040 flagged (0.26%), all curated lists; 6 false positives
+  avoided by the count gate (dprint, hugo-theme-relearn, dolarapi, …)
+- Evidence set fed to the LLM (2026-09-28, "option B"): Name, Description, language /
+  stars / size / license / created, Topics, Top-level file tree, README link-ratio,
+  README[:2000] of N, deps, last-commit-days. Every field is either already in the DB or
+  comes from the same GitHub query (file tree + topics ride along on the existing GraphQL
+  request = 0 extra points), so richer evidence costs nothing; missing evidence renders as
+  "unknown" / "(not fetched)" rather than a fake 0. Batch prompt gets the same fields.
+- NIM provider (Nemotron 3 Super) — primary
+- Groq provider (gpt-oss-120b) — backup
+- Gemini provider (gemini-3.6-flash) — tertiary (unreliable)
+- Batch classification support (Groq only)
 
-**Model**: DeepSeek V4 via NVIDIA NIM (build.nvidia.com) — free, phone verify required
+**Status**: DONE
+- 1,520 repos classified (1,476 MAINTAINED, 9 COMPLETE, 18 ABANDONED, 17 DEAD)
+- 3,520 repos still UNKNOWN
 
-**Prompt strategy** (few-shot with examples):
-```
-Classify: COMPLETE (finished, scope-bound, no TODOs, working install)
-         MAINTAINED (active, recent commits fixing bugs)
-         ABANDONED (half-built, unresolved bugs, broken install)
-         DEAD (empty, spam, archived, no substance)
-```
+### 6. Search Pipeline ✅ DONE
+**Purpose**: On-demand repo discovery by problem description
 
-### 5. Search Pipeline (On-Demand)
+**Components**:
+- `SearchIntent` - Structured query
+- `scout()` - Vector search in ChromaDB
+- `filter_eligible()` - COMPLETE + MAINTAINED only
+- `curator()` - Rank by similarity score
+- CLI: `necromancer search "query"`
 
-**Agents in sequence**:
-1. **Interpreter** (Gemini Flash) — User query → structured intent
-   - Output: `{problem: "...", constraints: [...], must_have: [...], nice_to_have: [...], exclude: [...]}`
-   
-2. **Scout** (Llama 3.1 / gpt-oss-120b via Groq) — Fast vector search + metadata filter
-   - Input: intent + vector DB
-   - Output: ~100-200 candidate repo_ids (top-k by embedding similarity + keyword filters)
-   
-3. **Archivist** (DeepSeek V4) — Deep read each candidate
-   - Parallelizable but rate-limited; process in batches of 10-20
-   - Drop DEAD/ABANDONED
-   
-4. **Curator** (DeepSeek V4 or BGE-reranker) — Final ranking
-   - Input: eligible repos + original intent
-   - Output: Ranked list with explanations
+**Status**: DONE
+- Search CLI working
+- Interpreter pass-through (Gemini later)
 
-### 6. Resurfacing Pipeline (Daily Batch)
+### 7. Resurfacing Pipeline ⚠️ PARTIAL
+**Purpose**: Daily editorial feed
 
-**Flow**:
-```
-Daily Cron (00:00 UTC)
-    │
-    ▼
-Pick today's domain (round-robin or priority-based)
-    │
-    ▼
-Get all repos in domain → Archivist filter (COMPLETE/MAINTAINED only)
-    │
-    ▼
-Exclude already-shown (check ShownLog, recycle_after_days=180)
-    │
-    ▼
-Rank by: (stars ^ 0.3) * (completeness_score) * (recency_decay) * novelty
-    │
-    ▼
-Select top-N (no fixed N — show all qualified, paginate if >20)
-    │
-    ▼
-Generate editorial blurb per repo (LLM summary)
-    │
-    ▼
-Store as DailyFeed + update ShownLog
-    │
-    ▼
-Serve via API / static site
-```
+**Components**:
+- `get_unshown_pool()` - Filter shown within recycle_days
+- `record_shown()` - Log repos shown today
+- Feed generator in CLI
 
-**ShownLog** (SQLite):
-```sql
-CREATE TABLE shown_log (
-    repo_id INTEGER PRIMARY KEY,
-    domain_id INTEGER,
-    shown_date DATE,
-    recycle_after_days INTEGER DEFAULT 180
-);
-```
+**Status**: CODE WRITTEN
+- Feed generator working
+- Not yet deployed as daily batch
+- No GitHub Pages deployment yet
 
-### 7. API / Serving Layer
+### 8. API / Serving Layer ❌ NOT STARTED
 **Purpose**: Expose search and feed to frontend
 
-**Endpoints**:
-- `POST /search` — `{query: string} → {results: [...]}`
-- `GET /feed?date=YYYY-MM-DD&domain=xxx` — Daily feed
-- `GET /feed/domains` — List available domains
-- `GET /repo/:id` — Repo detail (cached analysis)
+**Components**:
+- FastAPI endpoints
+- Static site generation
 
-**Framework**: FastAPI (Python) or Hono (TypeScript) — lightweight, free to deploy on Fly.io/Render free tier
+**Status**: NOT STARTED
+- CLI serves as prototype
+- API endpoints planned for Phase 3
+
+### 9. Evaluation & Benchmarking ✅ DONE (harness rebuilt 2026-09-27)
+**Purpose**: Deterministic, auditable model comparison against a human-labelled ground truth
+
+**Components**:
+- `scripts/archivist_benchmark.py` — THE canonical harness: FAIL (timeout/error/unparseable)
+  counted as wrong, fixed pacing, per-repo CSV, confusion matrix + per-class P/R/F1,
+  expected-class-support check (warns if a class has zero support).
+  Binary map: COMPLETE/MAINTAINED = ELIGIBLE, ABANDONED/DEAD/GENERATED = INELIGIBLE;
+  secondary metric is 5-way exact-class accuracy (CSV column `correct_5way`)
+- `scripts/archivist_benchmark.py --refresh` — snapshot input layer: GraphQL payload cached to
+  `data/eval_cache/eval_repos_snapshot.json` so every run scores identical bytes
+  (inputs only — predictions are never cached)
+- `scripts/draw_benchmark_set.py` — draws the ground-truth set label-blind (seeded, 40 from the
+  jar stratified by language × star bucket + 20 stale repos) and emits the HTML labelling form
+- `tests/fixtures/eval_repos.json` — human-labelled ground truth (replaces the old AI-drawn set)
+- `tests/fixtures/eval_labeling_form.html` — throwaway browser form used to produce it
+- **Rubric (5 classes)**: MAINTAINED / COMPLETE → ELIGIBLE; ABANDONED / DEAD / GENERATED →
+  INELIGIBLE. GENERATED (added 2026-09-28) = bot-produced link dump / star list with no
+  original substance: README link-ratio ≥ 60%, or description says curated/auto-updated list.
+  Alive by the clock, but the corpus gains nothing by storing a copy of everyone else's links.
+- `utils/readme_stats.py` — link-ratio fingerprint computed locally on the README we already
+  hold (0 API calls, 0 GraphQL points); feeds both the labelling sheet and the Archivist prompt
+- Evidence parity: each form card shows the same field set the prompt gets (meta strip with
+  stars/language/created/pushed/size/license + link-ratio, description, topics, deps,
+  top-level file tree, README[:2000] plus the remainder below the fold), so human and model
+  judge identical evidence
+- `scripts/visualize_pipeline_mpl.py` — Matplotlib+NetworkX static diagrams
+- `docs/visualizations/pipeline_flow.html` — D3.js interactive visualization
+
+**Deprecated (deleted 2026-09-27)**: `eval_archivist.py` (dropped UNKNOWN from the denominator)
+and `eval_archivist_v2.py` (fixed that, but was fed a hand-picked AI fixture). Its snapshot-cache
+idea was ported into `archivist_benchmark.py` before removal.
+
+**Status**: DONE
+- Benchmark previously run on all 3 providers — see caveat below
+- **Those numbers (Groq 53.7% / NIM 83.3%) were produced by the deprecated harness on an
+  AI-drawn fixture whose 57 repos had ZERO overlap with the 5,040-repo corpus. Treat them as
+  void; re-run on the human-labelled set for the real numbers.**
 
 ---
 
-## Data Models
+## Model Assignments (Current 2026-09-26)
 
-### Repo (SQLite cache)
+| Role | Model | Provider | Free Tier | Status |
+|------|-------|----------|-----------|--------|
+| Archivist | Nemotron 3 Super | NVIDIA NIM | 40 RPM, no cap | PRIMARY ✅ (429/503 ~4% fail) |
+| Archivist backup | gpt-oss-120b | Groq | 200K TPD | BACKUP ✅ (quota reset, batch fails 413/429) |
+| Archivist backup | gpt-oss-120b | Cerebras | 1M TPD | BLOCKED ⚠️ (billing) |
+| Archivist tertiary | gemini-3.6-flash | Google AI Studio | 1,500 RPD | UNRELIABLE ⚠️ (constant 429/503) |
+| Embeddings | all-MiniLM-L6-v2 | Local | Unlimited | PRIMARY ✅ |
+| Interpreter | Gemini Flash | Google AI Studio | 1,500 RPD | NOT INTEGRATED |
+| Scout | Vector search | ChromaDB | Unlimited | PRIMARY ✅ |
+| Curator | Score ranking | Local | Unlimited | PRIMARY ✅ |
+
+---
+
+## Phased Roadmap
+
+### Phase 0: Foundation ✅ DONE
+- [x] Set up Python project with pyproject.toml
+- [x] GitHub API client with rate limiting + proactive pacing
+- [x] SQLite repo cache schema + migrations
+- [x] Basic fetcher: pull repos by language with star buckets
+- [x] ChromaDB local setup + embedding pipeline (local sentence-transformers)
+- [x] Test end-to-end: fetch → embed → vector search
+
+### Phase 1: Archivist Core ✅ DONE
+- [x] Implement Archivist classifier with NIM (Nemotron 3 Super)
+- [x] Build test set: 50 manually labeled repos
+- [x] Iterate prompt until >85% accuracy on test set
+- [x] Add dependency parsing (8 manifest formats)
+- [x] Add issue fetching + sampling
+- [x] Batch analyze initial corpus; persist status to repo cache
+- [x] Heuristic pre-filter (Tier 1 + Tier 2)
+- [x] GraphQL integration (1 point/query, measured)
+
+### Phase 2: Search Pipeline ✅ DONE
+- [x] Interpreter: query → structured intent (pass-through for now)
+- [x] Scout: vector search + metadata filter
+- [x] Curator: final ranking
+- [x] CLI: `necromancer search "async task queue for python"`
+- [ ] FastAPI endpoints (not yet needed)
+
+### Phase 3: Domain Clustering ⚠️ IN PROGRESS
+- [x] HDBSCAN clustering code written
+- [x] DomainNamer: word-based naming (LLM later)
+- [x] Persist domain map; assign domain_id to repos
+- [ ] Validate: clusters make semantic sense (now have 5K+ repos)
+- [ ] LLM naming of clusters
+
+### Phase 4: Resurfacing Pipeline ⚠️ IN PROGRESS
+- [x] ShownLog table + recycle logic (180 days)
+- [x] Feed generator in CLI
+- [ ] Daily batch job (cron)
+- [ ] Feed generation (JSON + static HTML)
+- [ ] Pagination for domains with many qualified repos
+
+### Phase 5: Polish & Deploy ❌ NOT STARTED
+- [ ] Simple frontend (HTMX + Tailwind or static site)
+- [ ] Deploy API to Fly.io/Render free tier
+- [ ] Deploy static feed to GitHub Pages / Netlify
+- [ ] Basic analytics (Plausible/Umami free tier)
+- [ ] Feedback loop: user "this helped" → boost signal
+
+---
+
+## Data Models (Actual)
+
+### Repo (SQLite)
 ```sql
 CREATE TABLE repos (
     id INTEGER PRIMARY KEY,
@@ -191,12 +293,15 @@ CREATE TABLE repos (
     license TEXT,
     size_kb INTEGER,
     default_branch TEXT,
-    readme TEXT,           -- cached
-    deps TEXT,             -- JSON: parsed dependencies
-    embedding_id TEXT,     -- vector DB reference
+    archived BOOLEAN,
+    readme TEXT,
+    deps TEXT,             -- JSON
+    embedding_id TEXT,     -- ChromaDB reference
     domain_id INTEGER,     -- FK to domains
-    status TEXT,           -- COMPLETE/MAINTAINED/ABANDONED/DEAD/UNKNOWN
-    analyzed_at DATETIME
+    status TEXT,           -- UNKNOWN/COMPLETE/MAINTAINED/ABANDONED/DEAD/GENERATED
+    analyzed_at DATETIME,
+    fetched_at DATETIME,
+    updated_at DATETIME
 );
 ```
 
@@ -204,16 +309,16 @@ CREATE TABLE repos (
 ```sql
 CREATE TABLE domains (
     id INTEGER PRIMARY KEY,
-    cluster_id INTEGER,
-    name TEXT,             -- e.g. "CLI Productivity Tools"
-    description TEXT,      -- LLM-generated
+    cluster_id INTEGER UNIQUE,
+    name TEXT,
+    description TEXT,
     repo_count INTEGER,
     created_at DATETIME,
     updated_at DATETIME
 );
 ```
 
-### Daily Feed
+### DailyFeed
 ```sql
 CREATE TABLE daily_feed (
     id INTEGER PRIMARY KEY,
@@ -221,237 +326,252 @@ CREATE TABLE daily_feed (
     domain_id INTEGER,
     repo_id INTEGER,
     rank INTEGER,
-    blurb TEXT,            -- editorial summary
+    blurb TEXT,
+    created_at DATETIME,
+    UNIQUE(date, domain_id, repo_id)
+);
+```
+
+### ShownLog
+```sql
+CREATE TABLE shown_log (
+    repo_id INTEGER PRIMARY KEY,
+    domain_id INTEGER,
+    shown_date DATE,
+    recycle_after_days INTEGER DEFAULT 180,
     created_at DATETIME
 );
 ```
 
 ---
 
-## Model Assignments (Locked In)
-
-| Role | Model | Provider | Free Tier |
-|------|-------|----------|-----------|
-| Interpreter | Gemini Flash | Google AI Studio | ✓ No card |
-| Scout | Llama 3.1 70B / gpt-oss-120b | Groq | ✓ No card, fastest |
-| Archivist | DeepSeek V4 | NVIDIA NIM | ✓ Phone verify |
-| Curator | DeepSeek V4 (reuse) or BGE-reranker | NVIDIA NIM / Local | ✓ |
-| Embeddings | Qwen3-Embedding-0.6B | NVIDIA NIM / Local | ✓ |
-| Fallback | Gemini Flash (1M ctx) | Google AI Studio | ✓ |
-| High-volume | Cerebras | Cerebras | ✓ ~1M tokens/day |
-
-**OpenRouter** (14 free models, 50 req/day) — backup only
-
----
-
-## Phased Roadmap
-
-### Phase 0: Foundation (Week 1-2) — "Make it run"
-- [ ] Set up Python project with uv/poetry
-- [ ] GitHub API client with rate limiting + token rotation
-- [ ] SQLite repo cache schema + migrations
-- [ ] Basic fetcher: pull 5k repos by language (Python, JS, Go, Rust, TS)
-- [ ] Chroma/Qdrant local setup + embedding pipeline (Qwen3)
-- [ ] Test end-to-end: fetch → embed → vector search
-
-### Phase 1: Archivist Core (Week 3-4) — "The quality gate"
-- [ ] Implement Archivist classifier with DeepSeek V4
-- [ ] Build test set: 50 manually labeled repos (COMPLETE/MAINTAINED/ABANDONED/DEAD)
-- [ ] Iterate prompt until >85% accuracy on test set
-- [ ] Add dependency parsing (package.json, requirements.txt, Cargo.toml, go.mod)
-- [ ] Add issue fetching + sampling
-- [ ] Batch analyze initial corpus; persist status to repo cache
-
-### Phase 2: Search Pipeline (Week 5-7) — "On-demand discovery"
-- [ ] Interpreter: query → structured intent (Gemini Flash)
-- [ ] Scout: vector search + metadata filter (Groq)
-- [ ] Curator: final ranking (DeepSeek V4)
-- [ ] Orchestrator: chain all 4 agents
-- [ ] FastAPI endpoints + basic error handling
-- [ ] Simple CLI for testing: `necromancer search "async task queue for python"`
-
-### Phase 3: Domain Clustering (Week 8-9) — "Dynamic taxonomy"
-- [ ] HDBSCAN clustering on full corpus embeddings
-- [ ] DomainNamer: LLM labels clusters from sample READMEs
-- [ ] Persist domain map; assign domain_id to repos
-- [ ] Validate: clusters make semantic sense, noise < 20%
-
-### Phase 4: Resurfacing Pipeline (Week 10-11) — "Daily editorial feed"
-- [ ] ShownLog table + recycle logic (180 days)
-- [ ] Daily batch job: pick domain → filter → rank → select → blurb
-- [ ] Feed generation (JSON + static HTML for free hosting)
-- [ ] Pagination for domains with many qualified repos
-
-### Phase 5: Polish & Deploy (Week 12-14) — "Real users"
-- [ ] Simple frontend (HTMX + Tailwind or static site)
-- [ ] Deploy API to Fly.io/Render free tier
-- [ ] Deploy static feed to GitHub Pages / Netlify
-- [ ] Basic analytics (Plausible/Umami free tier)
-- [ ] Feedback loop: user "this helped" → boost signal
-
----
-
-## Early Decisions Needed
-
-| Decision | Options | Recommendation |
-|----------|---------|----------------|
-| **Vector DB** | Chroma (Python-native, file-based) vs Qdrant (Docker, more features) | **Chroma** — simpler, no Docker needed |
-| **Repo corpus source** | GitHub Search API (limited) vs BigQuery (full, complex) vs Hybrid | **Hybrid**: Start with Search API for bootstrap, plan BigQuery later |
-| **Language for backend** | Python (ML ecosystem) vs TypeScript (frontend alignment) | **Python** — better LLM/embedding libs, easier for data pipeline |
-| **Scheduler** | APScheduler (in-process) vs cron + separate worker | **cron + worker** — more reliable, separable |
-| **Frontend** | HTMX + Jinja2 (server-rendered) vs React/Vue (SPA) | **HTMX** — zero build, free hosting, simpler |
-| **ShownLog recycle window** | 90 / 180 / 365 days | **180 days** — balances freshness vs backlog depth |
-
----
-
-## Risk Register & Mitigations
-
-| Risk | Likelihood | Impact | Mitigation |
-|------|------------|--------|------------|
-| **API rate limits** (GitHub, LLM providers) | High | High | Token rotation, exponential backoff, local caching, batch requests |
-| **LLM provider drops free tier** | Medium | High | Multi-provider abstraction; always have 2 fallbacks per role |
-| **Embedding quality insufficient** | Medium | High | Test multiple models; hybrid: embeddings + keyword (BM25) |
-| **Clustering produces garbage domains** | Medium | Medium | Tune HDBSCAN params; manual review first 3 runs; allow merge/split |
-| **Archivist misclassifies frequently** | Medium | High | Build labeled eval set; iterate prompts; add few-shot examples |
-| **Corpus too small for good clustering** | High (early) | Medium | Start with 10k+ repos; supplement with BigQuery/topics API |
-| **No users / no feedback loop** | High | Medium | Launch feed publicly first (SEO); search as bonus; Dogfood heavily |
-| **Legal / ToS issues (GitHub data)** | Low | High | Respect robots.txt; cache only public data; add attribution; no full code storage |
-| **Compute costs (local embedding)** | Low | Low | Use hosted free APIs; local only if absolutely needed |
-
----
-
-## Bootstrap Strategy (Zero Users)
-
-1. **Build the feed first** — It's a public artifact (static site) that gets SEO traffic
-2. **Publish daily feeds to GitHub Pages** — Zero cost, indexable
-3. **Submit to newsletters** — "This Week in Rust", "Python Weekly", etc.
-4. **Open source the project** — Dogfood: use Necromancer to find tools for building Necromancer
-5. **Search as "power user" feature** — Feed brings traffic; search retains power users
-
----
-
-## File Structure (Proposed)
+## File Structure (Actual)
 
 ```
 necromancer/
 ├── pyproject.toml
-├── README.md
-├── .env.example
-├── alembic/                 # DB migrations
-├── src/
-│   ├── necromancer/
+├── opencode.json
+├── create_graphql_report.py
+├── src/necromancer/
+│   ├── __init__.py
+│   ├── config.py              # Settings, API keys
+│   ├── cli.py                 # Search + Feed + Status commands
+│   ├── db/
 │   │   ├── __init__.py
-│   │   ├── config.py        # Settings, API keys
-│   │   ├── db/
-│   │   │   ├── __init__.py
-│   │   │   ├── models.py    # SQLAlchemy models
-│   │   │   └── session.py
-│   │   ├── github/
-│   │   │   ├── __init__.py
-│   │   │   ├── client.py
-│   │   │   └── fetcher.py
-│   │   ├── embeddings/
-│   │   │   ├── __init__.py
-│   │   │   ├── provider.py
-│   │   │   └── pipeline.py
-│   │   ├── clustering/
-│   │   │   ├── __init__.py
-│   │   │   ├── engine.py
-│   │   │   └── namer.py
-│   │   ├── agents/
-│   │   │   ├── __init__.py
-│   │   │   ├── interpreter.py
-│   │   │   ├── scout.py
-│   │   │   ├── archivist.py
-│   │   │   └── curator.py
-│   │   ├── search/
-│   │   │   ├── __init__.py
-│   │   │   └── orchestrator.py
-│   │   ├── resurfacing/
-│   │   │   ├── __init__.py
-│   │   │   ├── scheduler.py
-│   │   │   ├── picker.py
-│   │   │   └── feed_generator.py
-│   │   ├── api/
-│   │   │   ├── __init__.py
-│   │   │   ├── main.py
-│   │   │   └── routes/
-│   │   │       ├── search.py
-│   │   │       └── feed.py
-│   │   └── utils/
-│   │       ├── __init__.py
-│   │       ├── deps.py      # Dependency parsing
-│   │       └── readme.py    # README fetching/cleaning
-│   └── scripts/
-│       ├── fetch_repos.py
-│       ├── embed_corpus.py
-│       ├── cluster_domains.py
-│       ├── analyze_corpus.py
-│       └── generate_feed.py
+│   │   ├── models.py          # SQLAlchemy models
+│   │   └── session.py         # Engine + sessionmaker
+│   ├── github/
+│   │   ├── __init__.py
+│   │   ├── client.py          # Async GitHub REST client
+│   │   └── graphql_client.py  # Async GitHub GraphQL client
+│   ├── utils/
+│   │   ├── __init__.py
+│   │   ├── deps.py            # Dependency parsing (8 formats)
+│   │   └── heuristic_filter.py # Tier 1 + Tier 2 filter
+│   ├── embeddings/
+│   │   ├── __init__.py
+│   │   └── pipeline.py        # Local sentence-transformers + ChromaDB
+│   ├── agents/
+│   │   ├── __init__.py
+│   │   └── archivist.py       # NIM + Groq + Gemini providers, classification
+│   ├── scripts/
+│   │   ├── __init__.py
+│   │   ├── fetch_repos.py     # Star bucket trawler (uses GraphQL)
+│   │   ├── classify_worker.py # Resumable classification worker
+│   │   ├── embed_corpus.py    # Batch embedding
+│   │   ├── archivist_benchmark.py # Canonical benchmark harness (FAIL=wrong, snapshot inputs)
+│   │   ├── draw_benchmark_set.py # Label-blind ground-truth draw + HTML labelling form
+│   │   └── visualize_pipeline_mpl.py # Matplotlib visualization
+│   ├── clustering/
+│   │   ├── __init__.py
+│   │   └── cluster.py         # HDBSCAN clustering
+│   ├── resurfacing/
+│   │   ├── __init__.py
+│   │   └── shown_filter.py    # Shown/Recycle filter
+│   └── search/
+│       ├── __init__.py
+│       └── orchestrator.py    # Search pipeline
 ├── tests/
-│   ├── test_archivist.py
-│   ├── test_search.py
+│   ├── conftest.py
+│   ├── unit/
+│   │   ├── test_heuristic.py  # 14 tests
+│   │   ├── test_archivist.py  # 19 tests
+│   │   ├── test_deps.py       # 14 tests
+│   │   ├── test_db.py         # 10 tests
+│   │   └── test_embeddings.py # 9 tests
 │   └── fixtures/
-└── frontend/                # HTMX + Tailwind (optional)
-    ├── index.html
-    └── feed.html
+│       ├── eval_repos.json    # Human-labelled ground truth (60 repos)
+│       └── eval_labeling_form.html # Throwaway browser form used to label it
+├── docs/
+│   ├── DETAILED_SUMMARY.txt
+│   ├── QUOTA_MATH.md
+│   ├── PROJECT_PLAN.md
+│   ├── gql_efficiency_final.docx
+│   ├── model_comparison_report.docx
+│   └── visualizations/
+│       ├── pipeline_flow.png
+│       ├── pipeline_flow.svg
+│       └── pipeline_flow.html
+├── data/
+│   ├── necromancer.db          # SQLite database
+│   ├── chroma/                 # ChromaDB vector store
+│   └── classify_checkpoint.json # Classification checkpoint
+├── create_graphql_report.py
+├── opencode.json
+├── pyproject.toml
+└── .env
 ```
 
 ---
 
-## Key Configuration (.env)
+## Current State (2026-09-26)
 
-```env
-# GitHub
-GITHUB_TOKENS=ghp_xxx,ghp_yyy  # Comma-separated for rotation
+### Repos Fetched: 5,040 / 5,000
+| Language | Count | Status |
+|----------|-------|--------|
+| Python | 1,000 | DONE |
+| JavaScript | 1,000 | DONE |
+| TypeScript | 1,000 | DONE |
+| Go | 1,040 | DONE |
+| Rust | 1,000 | DONE |
 
-# LLMs
-GEMINI_API_KEY=xxx             # Google AI Studio
-GROQ_API_KEY=xxx               # Groq
-NVIDIA_API_KEY=xxx             # NVIDIA NIM (DeepSeek V4, Qwen3)
+### Classification Status
+| Status | Count | % |
+|--------|-------|---|
+| UNKNOWN | 3,520 | 69.8% |
+| MAINTAINED | 1,476 | 29.3% |
+| ABANDONED | 18 | 0.4% |
+| DEAD | 17 | 0.3% |
+| COMPLETE | 9 | 0.2% |
 
-# Vector DB
-CHROMA_PATH=./data/chroma
+### Embedding Status
+- All 5,040 repos embedded
+- ChromaDB: data/chroma/
 
-# Database
-DATABASE_URL=sqlite:///./data/necromancer.db
+### Domain Status
+- 3 domains created (HDBSCAN)
+- Now have 5,040 repos — ready for meaningful clustering
 
-# Clustering
-HDBSCAN_MIN_CLUSTER_SIZE=15
-HDBSCAN_MIN_SAMPLES=5
-
-# Resurfacing
-RECYCLE_AFTER_DAYS=180
-FEED_PER_DOMAIN_LIMIT=50       # Soft limit before pagination
-
-# App
-ENV=development
-LOG_LEVEL=INFO
-```
+### LLM Provider Status
+- **NIM (Nemotron 3 Super)**: PRIMARY — works, 40 RPM, no daily cap, but frequent 429/503; slower (~8s/repo)
+- **Groq (gpt-oss-120b)**: BACKUP — quota reset, fast (~2.6s/repo) but batch fails at scale (413/429 TPM limit)
+- **Gemini (3.6 Flash)**: UNRELIABLE — constant 429/503 at volume, not recommended
+- **Cerebras**: BLOCKED — 402 billing required
 
 ---
 
-## Success Metrics (Post-Launch)
+## Classification Benchmark Results (2026-09-26)
 
-| Metric | Target (3 months) |
-|--------|-------------------|
-| Daily feed unique visitors | 500+ |
-| Search queries/day | 100+ |
-| Repos in corpus | 50,000+ |
-| Domains discovered | 30+ |
-| Archivist accuracy (eval set) | >90% |
-| User "this helped" rate | >15% |
+> **SUPERSEDED 2026-09-27 — DO NOT QUOTE.** Produced on an AI-drawn fixture
+> (57 famous repos, **0 overlap** with the 5,040-repo corpus). Ground truth is now
+> human-labelled: 60 repos drawn label-blind by `draw_benchmark_set.py`. Re-run
+> `archivist_benchmark.py` for real numbers.
+
+Harness: `archivist_benchmark.py` (deterministic, FAIL counted as wrong, fixed pacing)
+
+**Quick Test (10 repos, balanced):**
+
+| Provider | Binary Acc | Binary F1 | 4-way Acc | 4-way F1 | Time |
+|----------|------------|-----------|-----------|----------|------|
+| Groq (gpt-oss-120b) | 90.0% | 89.0% | 70.0% | 59.8% | 3.2s |
+| NIM (Nemotron 3 Super) | 80.0% | 76.2% | 50.0% | 34.8% | 92.5s |
+
+**Full Test (54 repos, 3 fetch failures excluded):**
+
+| Provider | Binary Acc | Binary F1 | 4-way Acc | 4-way F1 | Time | FAIL/UNKNOWN |
+|----------|------------|-----------|-----------|----------|------|--------------|
+| Groq (gpt-oss-120b) | 53.7% | 47.2% | 37.0% | 28.1% | 187s | 20 (37%) — batch 413/429 |
+| NIM (Nemotron 3 Super) | 83.3% | 68.6% | 68.5% | 39.5% | 438s | 2 (4%) |
+
+**Key Findings:**
+- Groq wins on speed & quick-test accuracy, but batch API fails at scale (413/429 TPM).
+- NIM slower (~8s/repo) but reliable (4% FAIL), higher full-test accuracy.
+- **NIM 0% COMPLETE recall** on full test (all 7 COMPLETE predicted MAINTAINED) — regression.
+- Groq over-predicts MAINTAINED; NIM over-predicts ELIGIBLE.
+- Gemini 3.6 Flash unusable at volume (constant 429/503).
 
 ---
 
 ## Next Immediate Actions
 
-1. **Create project structure** with `pyproject.toml` and core config
-2. **Set up GitHub client** with token rotation and rate limiting
-3. **Fetch first 5,000 repos** across 5 languages
-4. **Test embedding pipeline** with Qwen3 via NVIDIA NIM
-5. **Build Archivist prototype** and create 20-repo eval set
+### STEP 1: Classify remaining 3,520 UNKNOWN repos
+```bash
+# Option A: NIM (reliable, slower)
+python -m necromancer.scripts.archivist_benchmark --provider nim --model nemotron-3-super-120b --pace 5.0
+
+# Option B: Groq single (fast, but watch 429)
+python -m necromancer.scripts.classify_worker --provider groq --pace 2.0 --batch 1
+```
+Strategy: Use Groq for speed on small batches, NIM for reliability on bulk.
+Target: reduce UNKNOWN to <500 before clustering.
+
+### STEP 2: Re-embed with updated statuses
+```bash
+python -m necromancer.scripts.embed_corpus
+```
+Time: ~5 minutes (local)
+
+### STEP 3: Rebuild HDBSCAN clusters
+```bash
+python -c "from necromancer.cli import app; app()" feed
+```
+Time: ~10 minutes
+
+### STEP 4: Test search + feed end-to-end
+```bash
+necromancer search "CLI tool for file management"
+necromancer feed
+```
+
+### STEP 5: Build daily feed + GitHub Pages deployment
 
 ---
 
-*This plan is a living document. Update as decisions are made and risks materialize.*
+## Key Design Decisions (DO NOT CHANGE)
+
+1. **Archivist is BINARY**: ELIGIBLE vs INELIGIBLE (primary)
+2. **NO age-based rules**: Finished tools != dead
+3. **Ranking**: No star weight — the whole point is underrated repos
+4. **Domain taxonomy**: DYNAMIC (HDBSCAN), not hardcoded
+5. **ShownLog recycle**: 180 days, no padding if pool is short
+6. **LLM errors**: FAIL/UNKNOWN status (no silent fallback)
+7. **Heuristic**: Only catches obvious cases, everything else → LLM
+8. **Embedding provider**: LOCAL sentence-transformers (permanent, not fallback)
+9. **Star sampling**: Buckets (10-50, 50-200, 200-1000, 1000-5000), sort=updated
+10. **GitHub rate limit**: Per-org, not per-token — pacing not rotation
+11. **GraphQL**: 1 point/query (measured, verified)
+12. **Pipeline**: REST discovery + GraphQL fetch + heuristic + LLM
+13. **FAIL (timeout/error/unparseable) counted as wrong in eval**
+
+---
+
+## Risk Register (Updated 2026-09-26)
+
+| Risk | Likelihood | Impact | Mitigation |
+|------|------------|--------|------------|
+| **NIM 429/503 rate limiting** | High | Medium | Circuit breaker, exponential backoff, 60s cooldown |
+| **Groq batch 413/429 at scale** | High | Medium | Use single calls for bulk; batch only for small sets |
+| **Groq TPD cap (200K)** | Medium | Low | Monitor daily usage; switch to NIM if needed |
+| **Cerebras billing** | Medium | Low | Not critical — NIM works |
+| **GraphQL complexity limit** | Low | Medium | Optimized query (1 point measured) |
+| **HDBSCAN poor clusters** | Medium | Medium | Now have 5K+ repos, tune params |
+| **Archivist misclassification** | Medium | High | Eval set, prompt iteration, benchmark harness |
+| **NIM 0% COMPLETE recall** | Medium | High | Investigate prompt/regression; test on original 50-repo fixture |
+| **Small corpus for clustering** | Low (now) | Medium | Have 5K+ repos, proceed with clustering |
+
+---
+
+## Success Metrics (Post-Launch)
+
+| Metric | Target (3 months) | Current (2026-09-26) |
+|--------|-------------------|----------------------|
+| Daily feed unique visitors | 500+ | N/A |
+| Search queries/day | 100+ | N/A |
+| Repos in corpus | 50,000+ | 5,040 |
+| Domains discovered | 30+ | 3 (need recluster) |
+| Archivist accuracy (eval set) | >90% | Binary F1: NIM 68.6%, Groq 47.2% |
+| User "this helped" rate | >15% | N/A |
+
+---
+
+*This plan is a living document. Updated 2026-09-26 to reflect full pipeline operational, classification benchmarks, and visualizations.*

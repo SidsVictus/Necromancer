@@ -1,0 +1,420 @@
+{
+  "provider": "groq",
+  "elapsed_seconds": 187.11975710000115,
+  "results": {
+    "binary": {
+      "accuracy": 0.5370370370370371,
+      "macro_f1": 0.4716242661448141,
+      "per_class": {
+        "ELIGIBLE": {
+          "precision": 0.8571428571428571,
+          "recall": 0.5333333333333333,
+          "f1": 0.6575342465753424,
+          "support": 45
+        },
+        "INELIGIBLE": {
+          "precision": 0.19230769230769232,
+          "recall": 0.5555555555555556,
+          "f1": 0.28571428571428575,
+          "support": 9
+        }
+      },
+      "confusion_matrix": {
+        "ELIGIBLE": {
+          "ELIGIBLE": 24,
+          "INELIGIBLE": 21
+        },
+        "INELIGIBLE": {
+          "ELIGIBLE": 4,
+          "INELIGIBLE": 5
+        }
+      }
+    },
+    "four_way": {
+      "accuracy": 0.37037037037037035,
+      "macro_f1": 0.2813186813186813,
+      "per_class": {
+        "COMPLETE": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0,
+          "support": 7
+        },
+        "MAINTAINED": {
+          "precision": 0.6666666666666666,
+          "recall": 0.47368421052631576,
+          "f1": 0.5538461538461538,
+          "support": 38
+        },
+        "ABANDONED": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0,
+          "support": 5
+        },
+        "DEAD": {
+          "precision": 0.6666666666666666,
+          "recall": 0.5,
+          "f1": 0.5714285714285715,
+          "support": 4
+        }
+      },
+      "confusion_matrix": {
+        "COMPLETE": {
+          "COMPLETE": 0,
+          "MAINTAINED": 6,
+          "ABANDONED": 1,
+          "DEAD": 0
+        },
+        "MAINTAINED": {
+          "COMPLETE": 0,
+          "MAINTAINED": 18,
+          "ABANDONED": 20,
+          "DEAD": 0
+        },
+        "ABANDONED": {
+          "COMPLETE": 1,
+          "MAINTAINED": 3,
+          "ABANDONED": 0,
+          "DEAD": 1
+        },
+        "DEAD": {
+          "COMPLETE": 0,
+          "MAINTAINED": 0,
+          "ABANDONED": 2,
+          "DEAD": 2
+        }
+      }
+    },
+    "predictions": {
+      "pallets/flask": "MAINTAINED",
+      "django/django": "ABANDONED",
+      "requests/requests": "MAINTAINED",
+      "psf/black": "MAINTAINED",
+      "pytest-dev/pytest": "MAINTAINED",
+      "tiangolo/fastapi": "MAINTAINED",
+      "pydantic/pydantic": "MAINTAINED",
+      "sqlalchemy/sqlalchemy": "MAINTAINED",
+      "encode/httpx": "MAINTAINED",
+      "microsoft/vscode": "MAINTAINED",
+      "facebook/react": "UNKNOWN",
+      "vuejs/vue": "UNKNOWN",
+      "sveltejs/svelte": "UNKNOWN",
+      "rust-lang/rust": "UNKNOWN",
+      "golang/go": "UNKNOWN",
+      "kubernetes/kubernetes": "UNKNOWN",
+      "prometheus/prometheus": "UNKNOWN",
+      "grafana/grafana": "UNKNOWN",
+      "hashicorp/terraform": "UNKNOWN",
+      "docker/compose": "UNKNOWN",
+      "vim/vim": "MAINTAINED",
+      "neovim/neovim": "MAINTAINED",
+      "tmux/tmux": "MAINTAINED",
+      "ohmyzsh/ohmyzsh": "MAINTAINED",
+      "starship/starship": "MAINTAINED",
+      "sharkdp/fd": "MAINTAINED",
+      "sharkdp/bat": "MAINTAINED",
+      "sharkdp/hexyl": "MAINTAINED",
+      "BurntSushi/ripgrep": "MAINTAINED",
+      "junegunn/fzf": "MAINTAINED",
+      "cli/cli": "MAINTAINED",
+      "github/hub": "COMPLETE",
+      "atom/atom": "DEAD",
+      "adobe/brackets": "DEAD",
+      "meteor/meteor": "MAINTAINED",
+      "parse-community/parse-server": "MAINTAINED",
+      "strongloop/loopback": "ABANDONED",
+      "meanjs/mean": "DEAD",
+      "sahat/hackathon-starter": "MAINTAINED",
+      "typicode/json-server": "MAINTAINED",
+      "axios/axios": "UNKNOWN",
+      "moment/moment": "UNKNOWN",
+      "date-fns/date-fns": "UNKNOWN",
+      "lodash/lodash": "UNKNOWN",
+      "jquery/jquery": "UNKNOWN",
+      "chartjs/Chart.js": "UNKNOWN",
+      "d3/d3": "UNKNOWN",
+      "facebook/jest": "UNKNOWN",
+      "vitest-dev/vitest": "UNKNOWN",
+      "cypress-io/cypress": "UNKNOWN",
+      "prisma/prisma": "MAINTAINED",
+      "reduxjs/redux-toolkit": "MAINTAINED",
+      "remix-run/react-router": "MAINTAINED",
+      "vercel/next.js": "ABANDONED"
+    },
+    "unknown_count": 20,
+    "total_requested": 54
+  },
+  "details": {
+    "pallets/flask": {
+      "status": "MAINTAINED",
+      "reason": "Flask is a core Python web framework with a full README, active community, and a commit only 11\u202fdays ago \u2013 clearly still maintained.",
+      "heuristic_confidence": null
+    },
+    "django/django": {
+      "status": "ABANDONED",
+      "reason": "The repository lacks a README, contains only a stray `package.json` unrelated to Django, and shows no real source code \u2013 appears to be a placeholder or abandoned mirror.",
+      "heuristic_confidence": null
+    },
+    "requests/requests": {
+      "status": "MAINTAINED",
+      "reason": "Requests is one of the most downloaded Python HTTP libraries, has a comprehensive README and a commit 12\u202fdays ago, indicating ongoing maintenance.",
+      "heuristic_confidence": null
+    },
+    "psf/black": {
+      "status": "MAINTAINED",
+      "reason": "Black is an actively maintained code formatter (CI badges, recent commit 2\u202fdays ago) and is widely used.",
+      "heuristic_confidence": null
+    },
+    "pytest-dev/pytest": {
+      "status": "MAINTAINED",
+      "reason": "Pytest is a core testing framework; despite the snapshot missing a README, the repository shows a commit today, signalling active development.",
+      "heuristic_confidence": 0.7
+    },
+    "tiangolo/fastapi": {
+      "status": "MAINTAINED",
+      "reason": "FastAPI is a modern, high\u2011performance API framework with a full README and a commit 1\u202fday ago \u2013 clearly maintained.",
+      "heuristic_confidence": null
+    },
+    "pydantic/pydantic": {
+      "status": "MAINTAINED",
+      "reason": "Pydantic provides data validation, has a detailed README, CI badges, and a commit 2\u202fdays ago, indicating active maintenance.",
+      "heuristic_confidence": null
+    },
+    "sqlalchemy/sqlalchemy": {
+      "status": "MAINTAINED",
+      "reason": "SQLAlchemy is a major ORM; the repository shows a commit today, implying ongoing work despite the missing README in this view.",
+      "heuristic_confidence": 0.7
+    },
+    "encode/httpx": {
+      "status": "MAINTAINED",
+      "reason": "HTTPX is a widely used HTTP client library; last commit 175\u202fdays ago is still recent enough for a stable library and the repo includes full documentation and CI badges.",
+      "heuristic_confidence": null
+    },
+    "microsoft/vscode": {
+      "status": "MAINTAINED",
+      "reason": "VS Code (Code\u2011OSS) is a massive, actively developed project with a detailed README and a commit today.",
+      "heuristic_confidence": null
+    },
+    "facebook/react": {
+      "status": "UNKNOWN",
+      "reason": "Batch LLM failed: Exception",
+      "heuristic_confidence": null
+    },
+    "vuejs/vue": {
+      "status": "UNKNOWN",
+      "reason": "Batch LLM failed: Exception",
+      "heuristic_confidence": null
+    },
+    "sveltejs/svelte": {
+      "status": "UNKNOWN",
+      "reason": "Batch LLM failed: Exception",
+      "heuristic_confidence": null
+    },
+    "rust-lang/rust": {
+      "status": "UNKNOWN",
+      "reason": "Batch LLM failed: Exception",
+      "heuristic_confidence": null
+    },
+    "golang/go": {
+      "status": "UNKNOWN",
+      "reason": "Batch LLM failed: Exception",
+      "heuristic_confidence": null
+    },
+    "kubernetes/kubernetes": {
+      "status": "UNKNOWN",
+      "reason": "Batch LLM failed: Exception",
+      "heuristic_confidence": null
+    },
+    "prometheus/prometheus": {
+      "status": "UNKNOWN",
+      "reason": "Batch LLM failed: Exception",
+      "heuristic_confidence": null
+    },
+    "grafana/grafana": {
+      "status": "UNKNOWN",
+      "reason": "Batch LLM failed: Exception",
+      "heuristic_confidence": null
+    },
+    "hashicorp/terraform": {
+      "status": "UNKNOWN",
+      "reason": "Batch LLM failed: Exception",
+      "heuristic_confidence": null
+    },
+    "docker/compose": {
+      "status": "UNKNOWN",
+      "reason": "Batch LLM failed: Exception",
+      "heuristic_confidence": null
+    },
+    "vim/vim": {
+      "status": "MAINTAINED",
+      "reason": "Vim is a core, widely\u2011used editor with continuous CI builds and a commit dated today, indicating active maintenance.",
+      "heuristic_confidence": null
+    },
+    "neovim/neovim": {
+      "status": "MAINTAINED",
+      "reason": "Neovim is a modern fork of Vim with frequent releases, CI badges and a commit from today \u2013 clearly actively maintained.",
+      "heuristic_confidence": null
+    },
+    "tmux/tmux": {
+      "status": "MAINTAINED",
+      "reason": "tmux is a mature terminal multiplexer that still receives daily commits and CI testing, showing ongoing development.",
+      "heuristic_confidence": 0.7
+    },
+    "ohmyzsh/ohmyzsh": {
+      "status": "MAINTAINED",
+      "reason": "Oh My Zsh has a vibrant community, CI pipeline, and a commit from today, indicating it is actively maintained.",
+      "heuristic_confidence": 0.7
+    },
+    "starship/starship": {
+      "status": "MAINTAINED",
+      "reason": "Starship is a popular cross\u2011shell prompt with CI status badges and a commit dated today, reflecting active upkeep.",
+      "heuristic_confidence": null
+    },
+    "sharkdp/fd": {
+      "status": "MAINTAINED",
+      "reason": "fd is a stable, widely\u2011used file\u2011search tool; CI badge and a commit from today show it is still being maintained.",
+      "heuristic_confidence": null
+    },
+    "sharkdp/bat": {
+      "status": "MAINTAINED",
+      "reason": "bat (cat clone) has recent commits (15\u202fdays) and CI checks, indicating continued maintenance.",
+      "heuristic_confidence": null
+    },
+    "sharkdp/hexyl": {
+      "status": "MAINTAINED",
+      "reason": "hexyl is a functional hex viewer; last commit 143\u202fdays ago and CI badge suggest it is still maintained, albeit with a slower release cadence.",
+      "heuristic_confidence": null
+    },
+    "BurntSushi/ripgrep": {
+      "status": "MAINTAINED",
+      "reason": "ripgrep is a core search tool with CI status and a commit 46\u202fdays ago, demonstrating active maintenance.",
+      "heuristic_confidence": null
+    },
+    "junegunn/fzf": {
+      "status": "MAINTAINED",
+      "reason": "fzf is a popular fuzzy\u2011finder; CI badge and a commit 6\u202fdays ago confirm it is actively maintained.",
+      "heuristic_confidence": null
+    },
+    "cli/cli": {
+      "status": "MAINTAINED",
+      "reason": "GitHub CLI is a fully\u2011featured, production\u2011ready tool with a commit just 1\u202fday ago; active issue/PR flow shows ongoing maintenance.",
+      "heuristic_confidence": null
+    },
+    "github/hub": {
+      "status": "COMPLETE",
+      "reason": "Hub is a stable, finished command\u2011line wrapper that still works; last commit 960\u202fdays ago but no open TODOs or critical bugs, making it a usable, completed project.",
+      "heuristic_confidence": null
+    },
+    "atom/atom": {
+      "status": "DEAD",
+      "reason": "GitHub archived=true",
+      "heuristic_confidence": 1.0
+    },
+    "adobe/brackets": {
+      "status": "DEAD",
+      "reason": "GitHub archived=true",
+      "heuristic_confidence": 1.0
+    },
+    "meteor/meteor": {
+      "status": "MAINTAINED",
+      "reason": "Meteor framework has a commit 1\u202fday ago and recent activity; it is actively developed and released, so it is both finished and maintained.",
+      "heuristic_confidence": null
+    },
+    "parse-community/parse-server": {
+      "status": "MAINTAINED",
+      "reason": "Parse Server shows a commit 6\u202fdays ago, CI badges, and regular releases; it is a production\u2011ready backend that is actively maintained.",
+      "heuristic_confidence": null
+    },
+    "strongloop/loopback": {
+      "status": "ABANDONED",
+      "reason": "LoopBack\u202f3 is officially end\u2011of\u2011life; no new contributions except critical fixes and the repository has not been updated in over 1000\u202fdays, making it abandoned for new users.",
+      "heuristic_confidence": null
+    },
+    "meanjs/mean": {
+      "status": "DEAD",
+      "reason": "GitHub archived=true",
+      "heuristic_confidence": 1.0
+    },
+    "sahat/hackathon-starter": {
+      "status": "MAINTAINED",
+      "reason": "Hackathon Starter has a commit 2\u202fdays ago, recent dependency updates, and continues to be used as a boilerplate, indicating active maintenance.",
+      "heuristic_confidence": null
+    },
+    "typicode/json-server": {
+      "status": "MAINTAINED",
+      "reason": "JSON\u2011Server\u2019s latest commit is 180\u202fdays old, CI is active, and the project is still publishing beta releases; this level of recent activity qualifies it as maintained.",
+      "heuristic_confidence": null
+    },
+    "axios/axios": {
+      "status": "UNKNOWN",
+      "reason": "Batch LLM failed: HTTPStatusError",
+      "heuristic_confidence": null
+    },
+    "moment/moment": {
+      "status": "UNKNOWN",
+      "reason": "Batch LLM failed: HTTPStatusError",
+      "heuristic_confidence": null
+    },
+    "date-fns/date-fns": {
+      "status": "UNKNOWN",
+      "reason": "Batch LLM failed: HTTPStatusError",
+      "heuristic_confidence": null
+    },
+    "lodash/lodash": {
+      "status": "UNKNOWN",
+      "reason": "Batch LLM failed: HTTPStatusError",
+      "heuristic_confidence": null
+    },
+    "jquery/jquery": {
+      "status": "UNKNOWN",
+      "reason": "Batch LLM failed: HTTPStatusError",
+      "heuristic_confidence": null
+    },
+    "chartjs/Chart.js": {
+      "status": "UNKNOWN",
+      "reason": "Batch LLM failed: HTTPStatusError",
+      "heuristic_confidence": null
+    },
+    "d3/d3": {
+      "status": "UNKNOWN",
+      "reason": "Batch LLM failed: HTTPStatusError",
+      "heuristic_confidence": null
+    },
+    "facebook/jest": {
+      "status": "UNKNOWN",
+      "reason": "Batch LLM failed: HTTPStatusError",
+      "heuristic_confidence": null
+    },
+    "vitest-dev/vitest": {
+      "status": "UNKNOWN",
+      "reason": "Batch LLM failed: HTTPStatusError",
+      "heuristic_confidence": null
+    },
+    "cypress-io/cypress": {
+      "status": "UNKNOWN",
+      "reason": "Batch LLM failed: HTTPStatusError",
+      "heuristic_confidence": null
+    },
+    "prisma/prisma": {
+      "status": "MAINTAINED",
+      "reason": "Prisma is a major ORM with full documentation, release\u2011candidate 8.0.0\u2011rc.11, and a commit just 1\u202fday ago. The project is clearly active and provides a finished, production\u2011ready tool.",
+      "heuristic_confidence": null
+    },
+    "reduxjs/redux-toolkit": {
+      "status": "MAINTAINED",
+      "reason": "Redux Toolkit is the official state\u2011management library for Redux. Despite the missing README in the snapshot, the repository shows a commit 1\u202fday ago and contains a full monorepo with build, test, and lint scripts, indicating ongoing maintenance.",
+      "heuristic_confidence": null
+    },
+    "remix-run/react-router": {
+      "status": "MAINTAINED",
+      "reason": "React Router is a widely\u2011used routing library. The README is comprehensive, the repo contains many packages, and the latest commit is 2\u202fdays old, showing active development and releases.",
+      "heuristic_confidence": null
+    },
+    "vercel/next.js": {
+      "status": "ABANDONED",
+      "reason": "The repository appears to be a generic scaffold (name\u202f=\u202f\"nextjs-project\", version\u202f0.0.0) with no README or clear purpose. It lacks documentation and does not represent a finished, reusable tool, suggesting it is an abandoned or placeholder repo.",
+      "heuristic_confidence": null
+    }
+  }
+}
