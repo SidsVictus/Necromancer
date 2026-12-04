@@ -21,7 +21,7 @@ from necromancer.embeddings.model import Embedder, get_embedder
 from necromancer.embeddings.text import compose_embedding_text
 
 #: Bump when compose_embedding_text changes in a way that should re-embed everything.
-EMBED_TEXT_VERSION = 2
+EMBED_TEXT_VERSION = 3
 
 
 @dataclass

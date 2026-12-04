@@ -16,7 +16,9 @@ from necromancer.clustering.domains import (
     build_domains,
     format_report,
     match_previous,
-    merge_script_clusters,
+    measure_threshold,
+    propose_names,
+    refine,
     rename_domain,
 )
 from necromancer.db.models import Base, DailyFeed, Domain, Repo, RepoStatus
@@ -123,7 +125,7 @@ def test_names_are_short_title_case_and_unique():
     names = [N.make_name(words[c], taken) for c in range(4)]
     assert len(set(names)) == 4
     for name in names:
-        assert 2 <= len(name.split()) <= 4
+        assert 1 <= len(name.split()) <= 4
         assert all(w[0].isupper() or w in ("and",) or not w[0].isalpha() for w in name.split())
     # Same words twice still give distinct names.
     again = N.make_name(words[0], taken)
@@ -149,13 +151,126 @@ def test_phrases_only_from_adjacent_words():
     assert "home assistant" in N.analyze("Integration for Home Assistant users")
 
 
-def test_script_detection_and_merge():
+def _words(terms, supports, n=40, seed=0):
+    """Hand-made ClusterWords: term i used by a random share supports[i] of n members."""
+    rng = np.random.default_rng(seed)
+    members = [rng.random(n) < sup for sup in supports]
+    scores = [1.0 - 0.05 * i for i in range(len(terms))]
+    return N.ClusterWords(list(terms), scores, [float(m.mean()) for m in members], members)
+
+
+def test_one_dominant_term_is_the_name():
+    w = _words(["kubernetes", "cluster", "operator"], [0.9, 0.3, 0.25])
+    assert N.name_candidates(w)[0] == "Kubernetes"
+
+
+def test_filler_words_never_name_a_cluster():
+    w = _words(["runtime", "api", "numpy", "quantum"], [0.9, 0.8, 0.4, 0.35])
+    names = N.name_candidates(w)
+    assert names and all(not {"Runtime", "API"} & set(n.split()) for n in names)
+    assert "Numpy and Quantum" not in names  # two strong words that do not go together
+
+
+def test_kinds_of_thing_read_as_plurals():
+    assert N.display_name("terraform provider") == "Terraform Providers"
+    assert N.display_name("iptv") == "IPTV"
+    assert N.display_name("home assistant") == "Home Assistant"
+
+
+def test_pair_only_when_related():
+    idx = np.arange(40)
+    a, b = idx < 26, (idx >= 10) & (idx < 36)  # overlap in 16 repos, and each covers some the other misses
+    w = N.ClusterWords(["proxy", "vpn"], [1.0, 0.95], [float(a.mean()), float(b.mean())], [a, b])
+    assert any(" and " in n for n in N.name_candidates(w))
+
+
+def test_script_detection():
     assert N.script_of("基于 AI 的智能代码审查与分析机器人，具备主动探索代码库的能力，支持多种语言") == "Chinese"
     assert N.script_of("A plain English description of a parser") is None
-    labels = np.array([0] * 5 + [1] * 5 + [2] * 5)
-    scripts = ["Chinese"] * 10 + [None] * 5
-    merged, names = merge_script_clusters(labels, scripts)
-    assert len(np.unique(merged)) == 2 and list(names.values()) == ["Chinese"]
+
+
+def test_refine_dissolves_language_groups_and_merges_same_names():
+    X, truth = blobs(k=4, per=30)
+    Xc = C.centre(X)
+    labels = truth.copy()
+    docs = _docs_for(np.where(truth == 3, 0, truth))  # group 3 reads like group 0
+    scripts = [None] * len(labels)
+    for i in np.where(truth == 2)[0]:
+        scripts[i] = "Chinese"
+    out = refine(Xc, labels, docs, scripts, min_size=5)
+    assert (out.labels[truth == 2] == -1).all()
+    assert any("Chinese-language" in line for line in out.log)
+    # Groups 0 and 3 want the same name but sit apart: kept apart, not merged.
+    assert out.labels[truth == 0][0] != out.labels[truth == 3][0]
+
+
+def test_refine_merges_same_name_when_centres_agree():
+    X, truth = blobs(k=4, per=30)  # a topic word in over 30% of repos is dropped as too common
+    Xc = C.centre(X)
+    labels = truth.copy()
+    labels[truth == 0] = np.where(np.arange((truth == 0).sum()) % 2 == 0, 0, 7)  # one topic cut in two
+    rng = random.Random(1)
+    docs = [d if t else f"kubernetes x{rng.randint(0, 9999)} y{rng.randint(0, 9999)}"
+            for d, t in zip(_docs_for(truth), truth)]
+    out = refine(Xc, labels, docs, [None] * len(labels), min_size=5)
+    assert len(np.unique(out.labels[truth == 0])) == 1
+    assert any(line.startswith("merged") for line in out.log)
+
+
+def test_vague_cluster_is_dissolved():
+    X, truth = blobs(k=2, per=30)
+    Xc = C.centre(X)
+    rng = random.Random(3)
+    docs = _docs_for(truth)
+    for i in np.where(truth == 1)[0]:
+        docs[i] = " ".join(f"word{rng.randint(0, 99999)}" for _ in range(6))  # nothing shared
+    out = refine(Xc, truth.copy(), docs, [None] * len(truth), min_size=5)
+    assert (out.labels[truth == 1] == -1).all() and (out.labels[truth == 0] >= 0).all()
+
+
+def test_neighbour_vote_places_near_and_doubts_far():
+    X, truth = blobs(k=3, per=40)
+    Xc = C.centre(X)
+    labels = truth.copy()
+    labels[::4] = -1
+    far = C.normalize(np.random.default_rng(9).standard_normal((1, X.shape[1])))
+    Xc2 = np.vstack([Xc, far])
+    labels2 = np.append(labels, -1)
+    best, conf = C.neighbour_vote(Xc2, labels2)
+    left = np.where(labels2[:-1] < 0)[0]
+    assert (best[left] == truth[left]).all()
+    assert conf[-1] < conf[left].min()
+
+
+def test_measure_threshold_stops_where_members_stop_belonging():
+    X, truth = blobs(k=3, per=60)
+    Xc = C.centre(X)
+    labels = truth.copy()
+    labels[::3] = -1
+    docs = _docs_for(truth)
+    words = N.ctfidf(docs, labels)
+    threshold, table, refs = measure_threshold(Xc, labels, docs, words)
+    assert refs["member_rate"] > refs["random_rate"]
+    assert table and table[0]["taken"]
+    assert threshold <= table[0]["from"]
+
+
+def test_family_members_get_telling_apart_names():
+    X, truth = blobs(k=2, per=30)
+    Xc = C.centre(X)
+    labels = truth.copy()
+    rng = random.Random(0)
+    docs = []
+    for lab in labels:
+        extra = "scheduling scheduler nodes" if lab else "helm charts releases"
+        docs.append("kubernetes cluster " + " ".join(rng.sample(extra.split(), 2)) + f" x{rng.randint(0, 9999)}")
+    words = N.ctfidf(docs, labels)
+    split = [("Kubernetes", [0, 1])]
+    names = propose_names(words, docs, labels, Xc, split)
+    first = {c: v[0] for c, v in names.items()}
+    assert len(set(first.values())) == 2
+    assert all(n.startswith("Kubernetes") for n in first.values())
+    assert any(":" in n for n in first.values())
 
 
 def test_match_previous_keeps_identity_when_corpus_grows():

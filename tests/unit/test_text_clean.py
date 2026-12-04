@@ -4,8 +4,10 @@ from necromancer.embeddings.text import (
     compose_embedding_text,
     first_prose,
     humanize_name,
+    is_latin,
     is_prose,
     keyword_document,
+    latin_share,
     parse_topics,
     readme_prose,
     readme_text,
@@ -148,3 +150,30 @@ def test_compose_skips_readme_text_that_repeats_the_description():
 def test_keyword_document_has_topics_and_prose():
     doc = keyword_document({"topics": '["home-assistant"]', "description": "HA thing", "readme": NOISY})
     assert "home assistant" in doc and "HA thing" in doc and "messy spreadsheets" in doc
+
+
+CJK_DESC = "基于 AI 的智能代码审查与分析机器人，具备主动探索代码库的能力，支持多种语言"
+
+
+def test_latin_share_weighs_han_characters_as_words():
+    assert latin_share("A plain English sentence") == 1.0
+    assert latin_share("") == 1.0
+    assert not is_latin(CJK_DESC)
+    assert is_latin("Fast JSON parser 快速")  # a stray word of another script does not flip it
+
+
+def test_non_latin_prose_stays_out_of_the_embedding_but_not_the_index():
+    from necromancer.search.fts import index_fields
+
+    repo = {"full_name": "acme/code-review-bot", "description": CJK_DESC, "topics": '["code-review", "llm"]',
+            "readme": f"# bot\n\n{CJK_DESC}。这是一个很长的段落，用来说明这个项目做什么以及如何使用它。\n\n"
+                      "Reviews pull requests with a language model and leaves comments on the diff."}
+    text = compose_embedding_text(repo)
+    assert "基于" not in text and "这是" not in text
+    assert text.startswith("code review bot.") and "code review" in text and "Reviews pull requests" in text
+
+    class Row:  # index_fields reads attributes, like a Repo row
+        full_name, description, topics, summary = repo["full_name"], repo["description"], repo["topics"], None
+        readme = repo["readme"]
+
+    assert "基于" in index_fields(Row)["description"]
