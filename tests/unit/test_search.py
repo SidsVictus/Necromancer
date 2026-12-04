@@ -180,3 +180,26 @@ def test_fallback_public_shape(corpus):
         out = service._fallback_public(repo, None)
     assert out["full_name"] == "ada/mpmath" and out["url"] == "https://github.com/ada/mpmath"
     assert out["status"] == "MAINTAINED" and out["topics"] == ["math", "bignum"]
+
+
+def test_relevance_needs_meaning_or_most_of_the_words():
+    assert service.relevance(0.1, 1.0, 1.0, False) >= service.MIN_RELEVANCE      # every word in the name or description
+    assert service.relevance(0.7, 0.0, 0.0, False) >= service.MIN_RELEVANCE      # close in meaning, no shared words
+    assert service.relevance(0.35, 0.67, 1.0, False) < service.relevance(0.35, 1.0, 1.0, False)
+    assert service.relevance(0.2, 0.34, 0.5, False) < service.MIN_RELEVANCE       # one common word of three
+    assert service.relevance(0.0, 0.0, 0.0, True) == 1.0
+
+
+def test_matches_in_name_description_or_topics_rank_first(corpus):
+    fts.sync_fts(corpus)
+    with corpus() as s:
+        hits = fts.keyword_search(s, ["perceptual", "hashing"])
+        tiers = {s.get(Repo, rid).full_name: tier for rid, _score, tier in hits}
+    assert tiers["fay/imgdupe"] == 0
+
+
+def test_unrelated_query_returns_nothing_rather_than_padding(corpus):
+    assert service.search_repos("tiling window manager for wayland") == []
+    hits = service.search_repos("job queue", limit=10)
+    assert hits and len(hits) < len(CORPUS)
+    assert all(h["score"] >= service.MIN_RELEVANCE for h in hits)

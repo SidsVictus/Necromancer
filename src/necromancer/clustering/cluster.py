@@ -359,3 +359,63 @@ def cluster_vectors(X: np.ndarray, params: Params | None = None, seed: int = 0) 
     m["score"] = round(objective(m), 4)
     logger.info(f"Clustered {n} repos with {params.label()}: {m}")
     return Result(final, core, params, m, sweep_rows, space=Xc)
+
+
+def second_min_cluster_size(n: int) -> int:
+    """The second pass looks for smaller topics among the leftovers: half the
+    first pass's minimum size, never below 5."""
+    return max(5, base_min_cluster_size(n) // 2)
+
+
+def second_pass(Xc: np.ndarray, labels: np.ndarray, p: Params, mcs: int) -> np.ndarray:
+    """Cluster the repos the first pass left out, on their own, with a smaller
+    minimum size. A small topic drowned by big neighbours in the first pass
+    stands out once those neighbours are gone. New clusters get new labels."""
+    left = np.where(labels < 0)[0]
+    out = labels.copy()
+    if len(left) < max(2 * mcs, 10):
+        return out
+    sub = run_hdbscan(reduce(Xc[left], p.dims, p.smooth_k), mcs, max(2, mcs // 2), p.selection)
+    offset = int(labels.max()) + 1 if (labels >= 0).any() else 0
+    out[left[sub >= 0]] = sub[sub >= 0] + offset
+    return out
+
+
+def kmeans_split(Xc: np.ndarray, idx: np.ndarray, k: int, seed: int = 0) -> np.ndarray:
+    """k parts of one cluster's members (labels 0..k-1, aligned with idx)."""
+    from sklearn.cluster import KMeans
+
+    return KMeans(n_clusters=k, n_init=4, random_state=seed).fit_predict(Xc[idx])
+
+
+#: Neighbours consulted when placing a leftover repo.
+VOTE_K = 10
+
+
+def neighbour_vote(Xc: np.ndarray, labels: np.ndarray, k: int = VOTE_K) -> tuple[np.ndarray, np.ndarray]:
+    """For each repo without a label: the label most of its k nearest labelled
+    neighbours carry, and a confidence = summed cosine of those neighbours / k
+    (high only when the neighbours are both close and agree). Labelled repos
+    get their own label and confidence 1. Follows the local shape of the data,
+    so a broad topic with a loose centre still claims its own fringe."""
+    from sklearn.neighbors import NearestNeighbors
+
+    n = len(Xc)
+    best = labels.copy()
+    conf = np.where(labels >= 0, 1.0, 0.0)
+    members = np.where(labels >= 0)[0]
+    left = np.where(labels < 0)[0]
+    if len(members) == 0 or len(left) == 0:
+        return best, conf
+    k = max(1, min(k, len(members)))
+    dist, ind = NearestNeighbors(n_neighbors=k).fit(Xc[members]).kneighbors(Xc[left])
+    sims = 1.0 - dist ** 2 / 2.0          # unit vectors: euclidean -> cosine
+    neigh = labels[members][ind]
+    for row, i in enumerate(left):
+        votes: dict[int, float] = {}
+        for lab, s in zip(neigh[row], sims[row]):
+            votes[int(lab)] = votes.get(int(lab), 0.0) + max(float(s), 0.0)
+        lab = max(votes, key=votes.get)
+        best[i] = lab
+        conf[i] = votes[lab] / k
+    return best, conf

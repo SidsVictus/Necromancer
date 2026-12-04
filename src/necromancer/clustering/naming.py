@@ -40,14 +40,69 @@ developer developers development dev devs community team welcome contributions c
 pull request requests release releases stable latest beta alpha experimental status note notes please
 want wanted feel today day days year years time times officially external level change changes access
 service services term long short top bottom left right inside outside instead
+install installs installation installing installed dependencies dependency following follow folder folders
+commit commits compiled compile compiles try tries read reads method methods structure fully line lines
+starts aims emits additional wish init mailing groups profile look looks ultimate swap typed calls count
+counts fetches raw filter merged merge maintainer maintainers continuous upstream fork forked original
+copy paste click button screen open opens step steps guide tutorial setup quick done ready stuff
+follows breaking check checks learn learning primarily public people implements option options shows ms
+return returns error errors v1 v2 v3 endpoints endpoint responses numbers specification definition
+directory environment environments multiple tag tags drag star stars history cron track sync bundle submit
+hacktoberfest website presets zero ia par aims along various similar specific specifically entire allows
+lets let things anything everything everyone whatever whenever wherever single multi real world
+contributors contributor report reports flag flags doing changed directly automatically automatic cases formats
+rich throughput interaction possible env resilient efficient lean smart native fully custom customizable
 """.split())
 
-#: Broad words that are fine inside a phrase ("data pipeline") but say little
-#: as one half of a name ("Compiler and Data").
-WEAK_ALONE = frozenset("""
-data file files client clients server servers model models engine engines platform system systems manager
-string strings rules analysis configuration resources generation progressive dimensions management content
-information web online tool level binary chain
+#: Function words of other Latin-script languages. Without them, a cluster
+#: held together only by being written in Spanish or French has no name and
+#: is dissolved rather than shown as a topic.
+FOREIGN_STOPWORDS = frozenset("""
+de del la las el los en un una unos unas por para con sin que es son su sus como mas pero al lo se le les des
+du et est une sur pas dans pour qui ou avec ce cette sont il elle nous vous ils au aux da do dos das em um uma
+os ao na nas no nos não der die das und ist mit von zu ein eine nicht den dem auf für sich auch als wie oder
+il di che per non della dei delle gli si
+""".split())
+
+#: Broad words that never name a domain on their own or as one half of a
+#: pair ("Runtime and API"). They are fine inside a phrase that has a real
+#: subject word ("File Manager", "API Gateway").
+FILLER = frozenset("""
+api apis data file files client clients server servers model models engine engines platform platforms system
+systems manager managers string strings rules rule analysis configuration config resources resource generation
+progressive dimensions dimension management content information web online tool tools level binary chain list
+lists mode modes runtime runtimes app apps project projects interface interfaces integration integrations
+protocol protocols query queries window windows frame frames layout layouts account accounts workspace
+workspaces format formats script scripts process processing pipeline pipelines component components module
+handler handlers request requests response control controls task tasks job jobs function functions object
+objects value values event events local remote native cross device devices software stack service
+user users build test tests deploy automated backend frontend fullstack wrapper sdk sdks cli command commands
+collection collections source sources open free fast best simple framework frameworks library libraries
+support based kit hub center studio core lab labs suite ai cloud site sites output outputs document documents
+plugin plugins extension extensions desktop mobile research session sessions memory implementation
+network networks html finance image images
+""".split())
+
+#: The emptiest filler: a phrase made only of these says nothing ("API Client"),
+#: while "File Manager" or "Window Manager" is a real kind of project.
+EMPTY = frozenset("""
+api apis data app apps project projects system systems tool tools list lists mode modes runtime runtimes
+client clients server servers platform platforms framework frameworks library libraries sdk sdks based
+support kit hub core service services interface interfaces stack module integration integrations
+""".split())
+
+#: Kept for callers that used the old name.
+WEAK_ALONE = FILLER
+
+#: Things people browse by kind: a name ending in one reads better plural
+#: ("Terraform Providers", "Discord Bots").
+KIND_NOUNS = frozenset("""
+provider bot agent plugin extension operator theme game emulator skill template parser driver integration
+dashboard font icon widget component hook action workflow dataset feed controller scraper crawler compiler
+interpreter launcher binding gateway proxy database queue notebook browser shell addon mod wallpaper container
+library framework editor client server app tool sdk cli api model engine manager generator converter viewer
+player bridge exporter importer adapter connector sensor camera keyboard router firewall scanner linter
+formatter benchmark tracker bundler runner wiki blog portfolio dotfile config script service
 """.split())
 
 #: How words should look in a title. Anything not here gets ordinary title case.
@@ -76,7 +131,7 @@ DISPLAY = {
     "socks5": "SOCKS5", "socks4": "SOCKS4", "cncf": "CNCF", "vllm": "vLLM", "comfyui": "ComfyUI",
     "opentelemetry": "OpenTelemetry", "homeassistant": "Home Assistant", "ha": "HA", "hacs": "HACS",
     "threejs": "three.js", "ssr": "SSR", "ast": "AST", "wireguard": "WireGuard", "nextcloud": "Nextcloud",
-    "dsh": "DSH", "llama": "Llama", "mlx": "MLX", "rl": "RL", "sse": "SSE", "cdn": "CDN", "vm": "VM",
+    "dsh": "DSH", "csi": "CSI", "crd": "CRD", "crds": "CRDs", "oci": "OCI", "lsp": "LSP", "gpus": "GPUs", "llama": "Llama", "mlx": "MLX", "rl": "RL", "sse": "SSE", "cdn": "CDN", "vm": "VM",
     "vms": "VMs", "kvm": "KVM", "zk": "ZK", "tts": "TTS", "stt": "STT", "asr": "ASR", "wechat": "WeChat",
     "youtube": "YouTube", "tiktok": "TikTok", "deepseek": "DeepSeek", "openclaw": "OpenClaw", "npm": "npm",
 }
@@ -86,8 +141,8 @@ TOKEN_PATTERN = r"(?u)\b[a-zA-Z][a-zA-Z0-9+#]*[a-zA-Z0-9+#]\b"
 _TOKEN = re.compile(TOKEN_PATTERN)
 _BREAK = re.compile(r"[.!?;:,()\[\]{}\n|/\\\"<>]+")
 
-#: Writing systems the English embedding model cannot read. Repos written in
-#: them get grouped by script, not topic, and the name should say so.
+#: Writing systems the English embedding model cannot read. A cluster mostly
+#: in one of them is about a language, not a topic, and is dissolved.
 _SCRIPTS = (
     ("Japanese", re.compile(r"[぀-ヿ]")),
     ("Korean", re.compile(r"[가-힯]")),
@@ -99,7 +154,7 @@ _SCRIPTS = (
 def _stopset() -> frozenset[str]:
     from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
 
-    return frozenset(ENGLISH_STOP_WORDS) | GENERIC_WORDS
+    return frozenset(ENGLISH_STOP_WORDS) | GENERIC_WORDS | FOREIGN_STOPWORDS
 
 
 _STOP: frozenset[str] | None = None
@@ -132,7 +187,6 @@ class ClusterWords:
     scores: list[float]
     support: list[float]   # share of members that use each term
     members: list[np.ndarray] = field(default_factory=list)  # which members use each term (bool per member)
-    script: str | None = None  # set when the cluster is grouped by writing system
 
 
 def ctfidf(docs: list[str], labels: np.ndarray, top: int = 20) -> dict[int, ClusterWords]:
@@ -192,8 +246,13 @@ def _same_word(a: str, b: str) -> bool:
     if a == b or _stem(a) == _stem(b):
         return True
     short, long_ = sorted((a, b), key=len)
-    # "nest" / "nestjs", "kube" / "kubernetes": a long shared start is the same name.
-    return len(short) >= 4 and long_.startswith(short)
+    # "message" / "messaging": a long common start covering most of the shorter word.
+    common = len(next((short[:i] for i in range(len(short), 0, -1) if long_.startswith(short[:i])), ""))
+    if common >= 6 and common >= 0.8 * len(short):
+        return True
+    # "nest" / "nestjs", "kube" / "kubernetes": a long shared start is the same name;
+    # "tv" / "iptv": a word that ends with another names the same thing.
+    return (len(short) >= 4 and long_.startswith(short)) or (len(short) >= 2 and long_.endswith(short))
 
 
 def _phrase_for(a: str, b: str, terms: list[str]) -> str | None:
@@ -219,7 +278,7 @@ def _overlaps(a: str, b: str) -> bool:
 def _dedupe_terms(words: ClusterWords, top: int) -> ClusterWords:
     """Drop a term that repeats a kept one with about the same members
     ('agent' after 'agents', 'kubernetes' after 'kubernetes operator')."""
-    keep = ClusterWords([], [], [], [], words.script)
+    keep = ClusterWords([], [], [], [])
     for t, s, p, m in zip(words.terms, words.scores, words.support, words.members):
         dup = False
         for n, (kt, km) in enumerate(zip(keep.terms, keep.members)):
@@ -261,49 +320,167 @@ def _jaccard(a: np.ndarray, b: np.ndarray) -> float:
     return float(np.logical_and(a, b).sum() / union) if union else 0.0
 
 
-def name_candidates(words: ClusterWords) -> list[str]:
-    """Possible names, best first. 2 to 4 words."""
-    if words.script:
-        return [f"{words.script}-Language Projects"]
+def _plural(word: str) -> str:
+    shown = display_word(word)
+    if shown.endswith("s") and not shown.endswith("ss"):
+        return shown
+    if shown.isupper() or (word.lower() in DISPLAY and shown != word.capitalize()):
+        return shown + "s"           # VPN -> VPNs, SDK -> SDKs
+    if re.search(r"[^aeiou]y$", shown):
+        return shown[:-1] + "ies"    # proxy -> proxies
+    if re.search(r"(s|x|z|ch|sh)$", shown):
+        return shown + "es"
+    return shown + "s"
+
+
+def display_name(term: str) -> str:
+    """Title-case a term; a final kind-of-thing noun goes plural."""
+    words = term.split()
+    last = words[-1].lower()
+    if _stem(last) in KIND_NOUNS or last in KIND_NOUNS:
+        base = _stem(last) if _stem(last) in KIND_NOUNS else last
+        return " ".join([display_word(w) for w in words[:-1]] + [_plural(base)])
+    return display_term(term)
+
+
+#: Words ending like adjectives ("interactive", "encrypted", "financial")
+#: describe a thing rather than name it, so they do not stand alone in a name.
+_ADJECTIVE = re.compile(r"(ive|ed|ous|ful|able|ible|al|less|ish)$")
+_NOT_ADJECTIVE = frozenset("""
+terminal portal signal journal manual metal crystal animal hospital capital festival rental proposal
+tutorial arsenal pedal medal kernel speed seed feed embed bed red shed proxied
+""".split())
+
+
+def _adjective(word: str) -> bool:
+    return bool(_ADJECTIVE.search(word)) and word not in _NOT_ADJECTIVE and word not in DISPLAY
+
+
+def _strong_word(word: str) -> bool:
+    return word not in FILLER and _stem(word) not in FILLER and not _adjective(word)
+
+
+def _nameable(term: str) -> bool:
+    """A term can name a domain on its own if it is a strong word, or a
+    phrase with at least one strong word in it ("File Manager")."""
+    parts = term.split()
+    if len(parts) == 1:
+        return _strong_word(parts[0])
+    return any(p not in EMPTY and _stem(p) not in EMPTY for p in parts)
+
+
+@dataclass
+class NameChoice:
+    name: str
+    coverage: float   # share of members the name describes
+    score: float
+
+
+def name_choices(words: ClusterWords) -> list[NameChoice]:
+    """Possible names, best first.
+
+    One strong word or phrase wins when it covers the cluster ("Kubernetes",
+    "Home Assistant"). A pair "A and B" is offered only when both words are
+    strong, they appear together in the same repos (so they are related), and
+    each adds members the other misses ("Proxies and VPNs"). Filler words never
+    stand alone or as half of a pair."""
     terms = words.terms
     if not terms:
         return []
     top = words.scores[0] or 1.0
-    k = min(8, len(terms))
-    scored: list[tuple[float, str]] = []
-    # One phrase ("Home Assistant", "Music Player"): good when many members use it.
+    k = min(10, len(terms))
+    out: list[NameChoice] = []
+    singles: list[int] = []
     for i in range(k):
-        if " " in terms[i] and words.support[i] >= 0.25:
-            scored.append((math.sqrt(words.support[i]) * words.scores[i] / top, display_term(terms[i])))
-    # Two concepts ("Kubernetes and Helm"): rated by how many members at least one
-    # of them describes, times how distinctive they are. A pair costs a little
-    # more than a phrase, so a strong phrase wins.
-    for i in range(min(3, k)):
-        for j in range(k):
-            if j == i or _overlaps(terms[i], terms[j]):
+        if not _nameable(terms[i]):
+            continue
+        cov = words.support[i]
+        dist = words.scores[i] / top
+        bonus = 1.15 if " " in terms[i] else 1.0   # a phrase is more specific than a word
+        out.append(NameChoice(display_name(terms[i]), cov, cov * math.sqrt(dist) * bonus))
+        if " " not in terms[i]:
+            singles.append(i)
+    # A phrase that contains a strong single word and is used by at least half
+    # as many members is the more specific name ("Agent Skills" over "Skills").
+    for i in range(k):
+        if " " not in terms[i] or not _nameable(terms[i]):
+            continue
+        for c in list(out):
+            head = c.name.lower()
+            if " " in head or " and " in head:
                 continue
-            if terms[i] in WEAK_ALONE or terms[j] in WEAK_ALONE:
+            j = next((j for j in singles if display_name(terms[j]).lower() == head), None)
+            if j is not None and _overlaps(terms[i], terms[j]) and words.support[i] >= 0.5 * words.support[j]:
+                out.append(NameChoice(display_name(terms[i]), words.support[j], c.score * 1.01))
+    for a in range(min(4, len(singles))):
+        for b in range(a + 1, min(4, len(singles))):
+            i, j = singles[a], singles[b]
+            if _overlaps(terms[i], terms[j]):
                 continue
-            if len(terms[i].split()) + len(terms[j].split()) + 1 > 4:
+            si, sj = words.support[i], words.support[j]
+            mi, mj = words.members[i], words.members[j]
+            if min(mi.sum(), mj.sum()) < 4:
+                continue  # too few repos to call it a pair
+            union = float(np.logical_or(mi, mj).mean())
+            # Both strong, seen together in the same repos (related), and each
+            # describing members the other misses (otherwise one word is enough).
+            if min(si, sj) < 0.25 or _jaccard(mi, mj) < 0.35 or union - max(si, sj) < 0.1:
                 continue
-            covered = float(np.logical_or(words.members[i], words.members[j]).mean())
-            distinct = (words.scores[i] + words.scores[j]) / (2 * top)
-            score = 0.8 * math.sqrt(covered) * distinct
+            dist = (words.scores[i] + words.scores[j]) / (2 * top)
             phrase = _phrase_for(terms[i], terms[j], terms)
-            if phrase:  # "window" + "manager" -> "Window Manager"
-                scored.append((score, display_term(phrase)))
-            else:
-                scored.append((score, f"{display_term(terms[i])} and {display_term(terms[j])}"))
-    scored.sort(key=lambda t: -t[0])
-    out = list(dict.fromkeys(name for _, name in scored))
-    if not out:
-        out.append(f"{display_term(terms[0])} Projects")
+            name = display_name(phrase) if phrase else f"{display_name(terms[i])} and {display_name(terms[j])}"
+            out.append(NameChoice(name, union, 0.9 * union * math.sqrt(dist)))
+    out.sort(key=lambda c: -c.score)
+    seen: set[str] = set()
+    unique = []
+    for c in out:
+        if c.name.lower() not in seen:
+            seen.add(c.name.lower())
+            unique.append(c)
+    return unique
+
+
+def name_candidates(words: ClusterWords) -> list[str]:
+    return [c.name for c in name_choices(words)]
+
+
+def clarity(words: ClusterWords) -> float:
+    """How much of a cluster its best name describes (0..1). Low means the
+    cluster has no clear subject and should be split or dissolved."""
+    choices = name_choices(words)
+    return choices[0].coverage if choices else 0.0
+
+
+def sibling_terms(docs: list[str], labels: np.ndarray, family: list[int], head: str,
+                  min_support: float = 0.3) -> dict[int, list[str]]:
+    """For clusters that would all carry the same name ("AI Agents"), the
+    terms that set each apart from its siblings, from c-TF-IDF computed
+    within the family only. A term must be used by ``min_support`` of the
+    cluster's repos and must not repeat the shared name."""
+    idx = np.where(np.isin(labels, family))[0]
+    local = ctfidf([docs[i] for i in idx], labels[idx], top=15)
+    head_words = [w for w in head.lower().replace(":", " ").split() if w != "and"]
+    out: dict[int, list[str]] = {}
+    for c in family:
+        w = local.get(c)
+        terms = []
+        if w:
+            for t, sup in zip(w.terms, w.support):
+                if sup < min_support or not _nameable(t) or any(_overlaps(t, h) for h in head_words):
+                    continue
+                terms.append(t)
+        out[c] = terms
     return out
 
 
 def make_name(words: ClusterWords, taken: set[str]) -> str:
-    """The first candidate name not already used (``taken`` holds lowercase names)."""
-    candidates = name_candidates(words) or ["Miscellaneous Projects"]
+    """The cluster's best name not already used (``taken`` holds lowercase names)."""
+    return first_free(name_candidates(words), taken)
+
+
+def first_free(candidates: list[str], taken: set[str]) -> str:
+    """The first candidate not already used; marks it taken."""
+    candidates = candidates or ["Miscellaneous Projects"]
     for name in candidates:
         if name.lower() not in taken:
             taken.add(name.lower())
@@ -350,12 +527,6 @@ def make_blurb(words: ClusterWords) -> str:
             continue
         picks.append(t)
     shown = [_blurb_term(p) for p in picks]
-    if words.script:
-        tail = f" Common words: {', '.join(shown)}." if shown else ""
-        return (
-            f"Projects described mostly in {words.script}. The embedding model reads English, "
-            f"so these are grouped by language, not by topic.{tail}"
-        )
     if not shown:
         return "Projects that share no clear subject."
     if len(shown) == 1:

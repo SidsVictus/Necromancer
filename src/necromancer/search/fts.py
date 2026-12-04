@@ -93,15 +93,23 @@ def sync_fts(session_factory: Callable | None = None, batch: int = 200) -> int:
     return len(changed) + len(gone)
 
 
-def match_expression(terms: list[str], all_terms: bool = False) -> str:
+#: Columns that say what a repo is. A match here beats a match deep in a README.
+STRONG = ("name", "description", "topics")
+
+
+def match_expression(terms: list[str], all_terms: bool = False, columns: tuple[str, ...] | None = None) -> str:
     """An FTS5 MATCH string. Terms are quoted so punctuation cannot break the
-    syntax; joined with AND (all must appear) or OR (any)."""
+    syntax; joined with AND (all must appear) or OR (any); optionally limited
+    to some columns."""
     quoted = []
     for t in terms:
         t = t.replace('"', "").strip()
         if t:
             quoted.append(f'"{t}"')
-    return (" AND " if all_terms else " OR ").join(quoted)
+    expr = (" AND " if all_terms else " OR ").join(quoted)
+    if columns and expr:
+        expr = "{" + " ".join(columns) + "} : (" + expr + ")"
+    return expr
 
 
 def _run(session, expr: str, n: int) -> list[tuple[int, float]]:
@@ -120,27 +128,33 @@ def _run(session, expr: str, n: int) -> list[tuple[int, float]]:
     return [(int(r[0]), float(r[1])) for r in rows]
 
 
-def keyword_search(session, terms: list[str], candidate_ids: set[int] | None = None, limit: int = 200) -> list[tuple[int, float]]:
-    """[(repo id, bm25 score)] best first (bm25 is negative: lower is better).
+def keyword_search(session, terms: list[str], candidate_ids: set[int] | None = None,
+                   limit: int = 200) -> list[tuple[int, float, int]]:
+    """[(repo id, bm25 score, tier)] best first.
 
-    Rows holding every term come first, then rows holding some of them, each
-    group ordered by bm25. ``candidate_ids`` restricts the result, e.g. to
-    eligible repos."""
+    Tiers, best first: 0 every term in the name, description or topics; 1 every
+    term somewhere (README included); 2 some terms in the name, description or
+    topics; 3 some terms only in the README. Within a tier rows go by bm25
+    (negative: lower is better). ``candidate_ids`` restricts the result, e.g.
+    to eligible repos."""
     terms = [t for t in terms if t.replace('"', "").strip()]
     if not terms:
         return []
     # Pull more than needed when filtering afterwards.
     fetch = limit if candidate_ids is None else max(limit * 10, 2000)
-    groups = [_run(session, match_expression(terms, all_terms=True), fetch)] if len(terms) > 1 else []
-    groups.append(_run(session, match_expression(terms), fetch))
-    out: list[tuple[int, float]] = []
+    plan = [(True, STRONG), (True, None), (False, STRONG), (False, None)]
+    if len(terms) == 1:
+        plan = [(True, STRONG), (True, None)]
+    out: list[tuple[int, float, int]] = []
     seen: set[int] = set()
-    for group in groups:
-        for rid, score in group:
+    for tier, (all_terms, cols) in enumerate(plan):
+        if len(terms) == 1:
+            tier = 0 if cols else 3
+        for rid, score in _run(session, match_expression(terms, all_terms, cols), fetch):
             if rid in seen or (candidate_ids is not None and rid not in candidate_ids):
                 continue
             seen.add(rid)
-            out.append((rid, score))
+            out.append((rid, score, tier))
     return out[:limit]
 
 

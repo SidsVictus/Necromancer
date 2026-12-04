@@ -23,8 +23,28 @@ from necromancer.embeddings.text import keyword_document
 
 #: A new cluster takes over an old domain's identity at or above this match score.
 MATCH_THRESHOLD = 0.5
-#: A cluster is "grouped by writing system" when this share of members is in one.
+#: A cluster is "grouped by writing system" when this share of members is in
+#: one; such a cluster is about a human language, not a topic, and is dissolved.
 SCRIPT_SHARE = 0.6
+#: A cluster whose best name describes fewer members than this has no clear
+#: subject: it is split if big enough, otherwise dissolved.
+CLARITY_MIN = 0.3
+#: Two clusters that want the same name (or one name inside the other, "Agents"
+#: and "AI Agents") merge when their centres are at least this close; below
+#: it they are different parts of one family and get telling-apart names.
+NAME_MERGE_SIM = 0.6
+#: Rounds of (cluster the leftovers, clean up, place by neighbour vote). A
+#: round that adds less than ROUND_MIN_GAIN of the corpus ends the loop.
+ROUNDS = 2
+ROUND_MIN_GAIN = 0.01
+#: Domains smaller than this at the end are dissolved: too few repos to be a
+#: useful filter, and where most leftover noise sits.
+MIN_DOMAIN_SIZE = 10
+#: Leftovers are scored in groups of this share of all leftovers, nearest first,
+#: when measuring how far from a centre repos still belong.
+THRESHOLD_GROUP = 0.04
+#: Where the bar sits between the random rate (0) and the members' rate (1).
+BELONG_BAR = 2 / 3
 #: README characters read for the keyword documents (the opening is what matters).
 README_CHARS = 8000
 
@@ -80,6 +100,9 @@ class BuildReport:
     created: int = 0
     retired: list[str] = field(default_factory=list)
     dry_run: bool = False
+    refine_log: list[str] = field(default_factory=list)
+    threshold_table: list[dict] = field(default_factory=list)
+    threshold_refs: dict = field(default_factory=dict)
 
 
 def _session_factory(session_factory):
@@ -123,25 +146,194 @@ def load_corpus(session_factory=None, collection=None, with_docs: bool = True) -
     )
 
 
-def merge_script_clusters(labels: np.ndarray, scripts: list[str | None]) -> tuple[np.ndarray, dict[int, str]]:
-    """Clusters made mostly of repos in one non-Latin writing system are
-    grouped by script, not topic: join those that share a script into one."""
-    labels = labels.copy()
-    first_of: dict[str, int] = {}
-    script_of_label: dict[int, str] = {}
-    arr = np.array([s or "" for s in scripts])
-    for c in sorted(int(x) for x in np.unique(labels) if x >= 0):
-        members = arr[labels == c]
-        values, counts = np.unique(members, return_counts=True)
-        best = int(np.argmax(counts))
-        if values[best] and counts[best] / len(members) >= SCRIPT_SHARE:
-            script = str(values[best])
-            if script in first_of:
-                labels[labels == c] = first_of[script]
+@dataclass
+class Refinement:
+    labels: np.ndarray
+    words: dict[int, N.ClusterWords]
+    log: list[str] = field(default_factory=list)
+
+
+def clarity_needed(size: int) -> float:
+    """Share of members the name must describe. A small cluster needs more:
+    three repos sharing a word out of eight could be chance."""
+    return max(CLARITY_MIN, 3.5 / max(size, 1))
+
+
+def _name_key(name: str) -> frozenset[str]:
+    return frozenset(N._stem(w.lower()) for w in name.replace("-", " ").split() if w.lower() != "and")
+
+
+def _best_choice(w: N.ClusterWords | None) -> N.NameChoice | None:
+    ch = N.name_choices(w) if w is not None else []
+    return ch[0] if ch else None
+
+
+def refine(Xc: np.ndarray, labels: np.ndarray, docs: list[str], scripts: list[str | None],
+           min_size: int, rounds: int = 6) -> Refinement:
+    """Make every cluster nameable and distinct.
+
+    - A cluster mostly written in one non-Latin script is about a language,
+      not a topic: dissolved.
+    - A cluster whose best name covers few members has no clear subject:
+      split in two or three if that yields clear parts, else dissolved.
+    - Clusters that want the same name, or where one name sits inside the
+      other, are the same thing to a reader: merged if their centres agree.
+    Dissolved members are not lost; the nearest-domain step may place them."""
+    labels = C._relabel(labels)
+    log: list[str] = []
+    script_arr = np.array([s or "" for s in scripts]) if scripts else np.array([""] * len(labels))
+    tried_split: set[frozenset[int]] = set()
+    words: dict[int, N.ClusterWords] = {}
+    for _ in range(rounds):
+        words = N.ctfidf(docs, labels)
+        changed = False
+        clusters = [int(c) for c in np.unique(labels) if c >= 0]
+        next_id = max(clusters) + 1 if clusters else 0
+        for c in clusters:
+            idx = np.where(labels == c)[0]
+            vals, counts = np.unique(script_arr[idx], return_counts=True)
+            top = int(np.argmax(counts))
+            if vals[top] and counts[top] / len(idx) >= SCRIPT_SHARE:
+                labels[idx] = -1
+                log.append(f"dissolved a {vals[top]}-language group of {len(idx)}")
+                changed = True
+                continue
+            choice = _best_choice(words.get(c))
+            if choice is not None and choice.coverage >= clarity_needed(len(idx)):
+                continue
+            label = choice.name if choice else "(no words)"
+            key = frozenset(idx.tolist())
+            parts_kept = 0
+            if len(idx) >= 2 * min_size and key not in tried_split:
+                tried_split.add(key)
+                best_parts = None
+                for k in (2, 3):
+                    if len(idx) < k * min_size:
+                        break
+                    sub = C.kmeans_split(Xc, idx, k)
+                    trial = labels.copy()
+                    trial[idx] = -1
+                    for part in range(k):
+                        trial[idx[sub == part]] = next_id + part
+                    tw = N.ctfidf(docs, trial)
+                    clear = [part for part in range(k)
+                             if (ch := _best_choice(tw.get(next_id + part)))
+                             and ch.coverage >= clarity_needed(int((sub == part).sum()))
+                             and (sub == part).sum() >= min_size]
+                    if clear and (best_parts is None or len(clear) > len(best_parts[1])):
+                        best_parts = (sub, clear, k)
+                if best_parts is not None:
+                    sub, clear, k = best_parts
+                    labels[idx] = -1
+                    for part in clear:
+                        labels[idx[sub == part]] = next_id
+                        next_id += 1
+                    parts_kept = len(clear)
+            if parts_kept:
+                log.append(f"split vague '{label}' ({len(idx)} repos, clarity "
+                           f"{choice.coverage if choice else 0:.2f}) into {parts_kept} clear part(s)")
             else:
-                first_of[script] = c
-                script_of_label[c] = script
-    return labels, script_of_label
+                labels[idx] = -1
+                log.append(f"dissolved vague '{label}' ({len(idx)} repos, clarity "
+                           f"{choice.coverage if choice else 0:.2f})")
+            changed = True
+        if changed:
+            labels = C._relabel(labels)
+            continue
+        # Same name, same thing.
+        names = {c: ch.name for c in words if (ch := _best_choice(words[c]))}
+        cents = C.centroids(Xc, labels)
+        keys = [c for c in names if c in cents]
+        pairs = []
+        for a in range(len(keys)):
+            for b in range(a + 1, len(keys)):
+                ka, kb = _name_key(names[keys[a]]), _name_key(names[keys[b]])
+                if ka and kb and (ka <= kb or kb <= ka):
+                    sim = float(cents[keys[a]] @ cents[keys[b]])
+                    if sim >= NAME_MERGE_SIM:
+                        pairs.append((sim, keys[a], keys[b]))
+        root = {c: c for c in keys}
+
+        def find(c):
+            while root[c] != c:
+                c = root[c]
+            return c
+
+        for sim, a, b in sorted(pairs, reverse=True):
+            ra, rb = find(a), find(b)
+            if ra != rb:
+                root[rb] = ra
+                log.append(f"merged '{names[b]}' into '{names[a]}' (centre cosine {sim:.2f})")
+                changed = True
+        if not changed:
+            break
+        for c in keys:
+            r = find(c)
+            if r != c:
+                labels[labels == c] = r
+        labels = C._relabel(labels)
+    words = N.ctfidf(docs, labels)
+    return Refinement(labels, words, log)
+
+
+def _token_sets(docs: list[str]) -> list[set[str]]:
+    out = []
+    for d in docs:
+        toks = set(N.analyze(d))
+        out.append(toks | {N._stem(t) for t in toks if " " not in t})
+    return out
+
+
+def _hits(tokens: set[str], terms: list[str]) -> bool:
+    return any(t in tokens or (" " not in t and N._stem(t) in tokens) for t in terms)
+
+
+def measure_threshold(Xc: np.ndarray, labels: np.ndarray, docs: list[str], words: dict[int, N.ClusterWords],
+                      seed: int = 0) -> tuple[float, list[dict], dict]:
+    """Choose how close to a domain's centre a leftover repo must be to join it.
+
+    Each leftover is offered the domain most of its nearest placed neighbours
+    are in, with a confidence (see ``cluster.neighbour_vote``). Evidence of
+    belonging: the repo uses at least one of that domain's top ten keywords.
+    Members of the domains do this at a high rate; a repo set against a random
+    other domain does it at a low rate. Leftovers are ranked by confidence and
+    scored in groups, most confident first; the threshold is where a group's
+    rate first falls below the bar, two thirds of the way from the random rate
+    to the members' rate. Returns (threshold, the table, the reference rates)."""
+    tokens = _token_sets(docs)
+    terms = {c: w.terms[:10] for c, w in words.items()}
+    best, s1 = C.neighbour_vote(Xc, labels)
+    members = np.where(labels >= 0)[0]
+    left = np.where(labels < 0)[0]
+    if not len(members) or not len(left) or len(terms) < 2:
+        return 1.0, [], {}
+    member_rate = float(np.mean([_hits(tokens[i], terms.get(int(labels[i]), [])) for i in members]))
+    rng = np.random.default_rng(seed)
+    keys = list(terms)
+    rand = []
+    for i in left:
+        other = keys[int(rng.integers(len(keys)))]
+        if other == best[i]:
+            other = keys[(keys.index(other) + 1) % len(keys)]
+        rand.append(_hits(tokens[i], terms[other]))
+    random_rate = float(np.mean(rand))
+    bar = random_rate + BELONG_BAR * (member_rate - random_rate)
+    order = left[np.argsort(-s1[left])]
+    size = max(25, int(len(left) * THRESHOLD_GROUP))
+    table, threshold = [], 1.0
+    open_ = True
+    for start in range(0, len(order), size):
+        grp = order[start : start + size]
+        rate = float(np.mean([_hits(tokens[i], terms.get(int(best[i]), [])) for i in grp]))
+        row = {"from": float(s1[grp].max()), "to": float(s1[grp].min()), "n": len(grp), "rate": rate,
+               "taken": open_ and rate >= bar}
+        if row["taken"]:
+            threshold = row["to"]
+        else:
+            open_ = False
+        table.append(row)
+    refs = {"member_rate": member_rate, "random_rate": random_rate, "bar": bar}
+    return float(threshold), table, refs
 
 
 def _central_members(Xc: np.ndarray, idx: np.ndarray, k: int) -> list[int]:
@@ -184,13 +376,69 @@ def match_previous(
     return out
 
 
-def _name_still_fits(name: str, words: N.ClusterWords) -> bool:
-    """An automatic name survives while its words are still among the cluster's top keywords."""
-    if words.script:
-        return name.lower().startswith(words.script.lower())
-    top = words.terms[:15]
-    parts = [p for p in name.lower().replace("-", " ").split() if p not in ("and", "projects")]
-    return bool(parts) and all(any(N._overlaps(p, t) for t in top) for p in parts)
+def propose_names(words: dict[int, N.ClusterWords], docs: list[str], labels: np.ndarray,
+                  Xc: np.ndarray | None = None,
+                  split_families: list[tuple[str, list[int]]] | None = None) -> dict[int, list[str]]:
+    """Candidate names per cluster, best first.
+
+    Clusters whose best names clash (the same words) and whose centres are
+    related form a family. The largest keeps the plain name; each sibling is
+    called "<name>: <what sets it apart>" when a word clearly does
+    ("Kubernetes: Scheduling"), else it falls back to its own next name that
+    does not clash. Names where one sits inside the other ("Kubernetes",
+    "Kubernetes Operators") already say different things and are left alone."""
+    cands = {c: N.name_candidates(w) for c, w in words.items()}
+    # Parts of a domain that was split for size all carry its name plus what
+    # sets each apart ("AI Agents: Terminal"), so a reader sees one family.
+    in_split: set[int] = set()
+    for head, kids in split_families or []:
+        kids = [k for k in kids if k in cands]
+        subs = N.sibling_terms(docs, labels, kids, head, min_support=0.2)
+        used: set[str] = set()
+        for k in sorted(kids, key=lambda k: -int((labels == k).sum())):
+            pick = next((t for t in subs.get(k, []) if t not in used), None)
+            if pick is not None:
+                used.add(pick)
+                cands[k] = [f"{head}: {N.display_name(pick)}"] + cands[k]
+            in_split.add(k)
+    best = {c: v[0] for c, v in cands.items() if v and c not in in_split}
+    keys = {c: _name_key(n) for c, n in best.items()}
+    cents = C.centroids(Xc, labels) if Xc is not None else {}
+    size = {c: int((labels == c).sum()) for c in best}
+    families: list[list[int]] = []
+    for c in sorted(best, key=lambda k: -size[k]):
+        for fam in families:
+            k0 = keys[fam[0]]
+            # Unrelated clusters wanting the same word are not one family; the
+            # unique-name step later gives the smaller one its next candidate.
+            related = not cents or float(cents[c] @ cents[fam[0]]) >= 0.3
+            if keys[c] and related and keys[c] == k0:
+                fam.append(c)
+                break
+        else:
+            families.append([c])
+    for fam in families:
+        if len(fam) < 2:
+            continue
+        head = best[fam[0]]
+        subs = N.sibling_terms(docs, labels, fam, head)
+        used: set[str] = set()
+        for c in fam[1:]:
+            pick = next((t for t in subs.get(c, []) if t not in used), None)
+            own = [n for n in cands[c] if _name_key(n) != keys[fam[0]]]
+            if pick is not None and size[c] >= MIN_DOMAIN_SIZE:
+                used.add(pick)
+                cands[c] = [f"{head}: {N.display_name(pick)}"] + own + cands[c]
+            else:
+                cands[c] = own + cands[c]
+    return cands
+
+
+def _name_still_fits(name: str, candidates: list[str]) -> bool:
+    """An automatic name survives a rebuild while it is still one of the
+    cluster's two best names, so a shift in members (or better naming rules)
+    can rename it, but small wobbles do not."""
+    return name.lower() in [c.lower() for c in candidates[:2]]
 
 
 def build_domains(
@@ -212,25 +460,59 @@ def build_domains(
 
     result = C.cluster_vectors(corpus.X, params=params)
     Xc = result.space
-    labels, script_labels = merge_script_clusters(result.labels, corpus.scripts)
-    labels = C._relabel(labels)
-    # Script labels follow the renumbering.
-    script_by_new = {}
-    for old_label, script in script_labels.items():
-        idx = np.where(result.labels == old_label)[0]
-        if len(idx):
-            script_by_new[int(labels[idx[0]])] = script
+    small = C.second_min_cluster_size(n)
+    # Clusters from the first pass (cores only), then smaller topics among the leftovers.
+    first = C._relabel(result.core_labels)
+    labels = first
+    rounds: list[dict] = []
+    log: list[str] = []
+    table, refs, threshold = [], {}, 1.0
+    for r in range(ROUNDS):
+        staged = C.second_pass(Xc, labels, result.params, small)
+        refined = refine(Xc, staged, corpus.docs, corpus.scripts, small)
+        log += [f"round {r + 1}: {e}" for e in refined.log]
+        t, tab, rf = measure_threshold(Xc, refined.labels, corpus.docs, refined.words)
+        best, confidence = C.neighbour_vote(Xc, refined.labels)
+        voted = np.where((refined.labels < 0) & (confidence >= t), best, refined.labels)
+        rounds.append({"staged": float((staged >= 0).mean()), "refined": float((refined.labels >= 0).mean()),
+                       "threshold": float(t), "voted": float((voted >= 0).mean())})
+        if r == 0 or tab:
+            table, refs, threshold = tab, rf, t
+        gain = float((voted >= 0).mean() - (labels >= 0).mean())
+        labels = C._relabel(voted)
+        if gain < ROUND_MIN_GAIN:
+            break
+    # A domain too big to browse is split (placement can grow a broad topic past the cap).
+    max_size = C.max_cluster_size(n, C.base_min_cluster_size(n))
+    split_families: list[tuple[str, list[int]]] = []
+    if (np.bincount(labels[labels >= 0]) > max_size).any():
+        parent_words = N.ctfidf(corpus.docs, labels)
+        parent_labels = labels
+        labels = C._relabel(C.split_large(Xc, labels, max_size, result.params))
+        for p_label in np.unique(parent_labels[parent_labels >= 0]):
+            kids = [int(k) for k in np.unique(labels[parent_labels == p_label]) if k >= 0]
+            if len(kids) > 1:
+                head = (N.name_candidates(parent_words.get(int(p_label))) or ["Projects"])[0]
+                split_families.append((head, kids))
+                log.append(f"split '{head}' ({int((parent_labels == p_label).sum())} repos, over the cap of "
+                           f"{max_size}) into {len(kids)} parts")
+    sizes = np.bincount(labels[labels >= 0]) if (labels >= 0).any() else np.array([])
+    tiny = [c for c, k in enumerate(sizes) if 0 < k < MIN_DOMAIN_SIZE]
+    if tiny:
+        labels = np.where(np.isin(labels, tiny), -1, labels)  # no renumbering: split families keep their labels
+        log.append(f"dissolved {len(tiny)} domains under {MIN_DOMAIN_SIZE} repos")
     words = N.ctfidf(corpus.docs, labels)
-    for c, s in script_by_new.items():
-        if c in words:
-            words[c].script = s
+    if tiny:
+        # Labels moved: keep split families pointing at live clusters only.
+        split_families = [(h, [k for k in kids if (labels == k).any()]) for h, kids in split_families]
+    proposals = propose_names(words, corpus.docs, labels, Xc, split_families)
 
     infos: dict[int, DomainInfo] = {}
     for c in sorted(int(x) for x in np.unique(labels) if x >= 0):
         idx = np.where(labels == c)[0]
         w = words.get(c) or N.ClusterWords([], [], [])
         info = DomainInfo(label=c, members=idx.tolist())
-        info.keywords = w.terms[:12]
+        info.keywords = [t for t in w.terms if N._nameable(t)][:12] or w.terms[:12]
         info.repo_count = len(idx)
         info.eligible_count = sum(1 for i in idx if corpus.statuses[i] in _ELIGIBLE)
         info.coherence = round(N.coherence(w), 3)
@@ -262,18 +544,20 @@ def build_domains(
         info, prev, w = infos[c], old_snapshot[old_id], words.get(c) or N.ClusterWords([], [], [])
         info.domain_id, info.matched_score, info.old_name = old_id, round(score, 3), prev["name"]
         if prev["slug"]:
-            keep_name = prev["name_source"] in ("llm", "manual") or _name_still_fits(prev["name"], w)
+            keep_name = prev["name_source"] in ("llm", "manual") or _name_still_fits(prev["name"], proposals.get(c, []))
             if keep_name and prev["name"].lower() not in taken_names:
                 info.name, info.name_source = prev["name"], prev["name_source"]
                 info.blurb = prev["blurb"] if prev["name_source"] in ("llm", "manual") and prev["blurb"] else N.make_blurb(w)
                 taken_names.add(info.name.lower())
-            if prev["slug"] not in taken_slugs:
+            # The slug is the domain's address: it stays unless an automatic
+            # name changed, in which case it follows the new name.
+            if info.name and prev["slug"] not in taken_slugs:
                 info.slug = prev["slug"]
                 taken_slugs.add(info.slug)
     for c in sorted(infos, key=lambda k: -infos[k].repo_count):
         info, w = infos[c], words.get(c) or N.ClusterWords([], [], [])
         if not info.name:
-            info.name = N.make_name(w, taken_names)
+            info.name = N.first_free(proposals.get(c, []), taken_names)
             info.name_source = "auto"
             info.blurb = N.make_blurb(w)
         if not info.slug:
@@ -281,6 +565,9 @@ def build_domains(
 
     metrics = dict(result.metrics)
     metrics["clusters"] = len(infos)
+    metrics["first_pass_share"] = round(float((first >= 0).mean()), 4)
+    metrics["rounds"] = rounds
+    metrics["threshold"] = round(threshold, 4)
     metrics["assigned_share"] = round(float((labels >= 0).mean()), 4)
     metrics["silhouette"] = round(C.silhouette(Xc, labels), 4)
     retired = [old_snapshot[k]["name"] for k in old_snapshot if k not in {m[0] for m in matches.values()}]
@@ -295,6 +582,9 @@ def build_domains(
         created=len(infos) - len(matches),
         retired=retired,
         dry_run=dry_run,
+        refine_log=log,
+        threshold_table=table,
+        threshold_refs=refs,
     )
     if not dry_run:
         store_domains(report, corpus, session_factory)
@@ -467,6 +757,29 @@ def format_report(session_factory=None, collection=None, build: BuildReport | No
                 f"  {row['params']:44s} clusters={row['clusters']:3d} assigned={row['assigned_share']:.2f} "
                 f"largest={row['largest_share']:.3f} silhouette={row['silhouette']:.3f} score={row['score']:.4f}"
             )
+        m = build.metrics
+        if "first_pass_share" in m:
+            lines += ["", "Coverage, step by step:", f"  first pass (cluster cores):           {m['first_pass_share']:.1%}"]
+            for i, rd in enumerate(m.get("rounds", []), 1):
+                lines += [
+                    f"  round {i}: plus clusters among leftovers: {rd['staged']:.1%}",
+                    f"           after dissolving vague groups:  {rd['refined']:.1%}",
+                    f"           plus neighbour vote (>= {rd['threshold']:.3f}): {rd['voted']:.1%}",
+                ]
+        if build.refine_log:
+            lines += ["", "Clean-up decisions:"] + [f"  - {entry}" for entry in build.refine_log]
+        if build.threshold_table:
+            r = build.threshold_refs
+            lines += [
+                "",
+                "Choosing the nearest-domain threshold. A leftover 'belongs' when it uses one of the",
+                f"domain's top ten keywords. Members do: {r['member_rate']:.0%}. Against a random domain: "
+                f"{r['random_rate']:.0%}. Bar: {r['bar']:.0%}.",
+                "  vote confidence             repos   use its keywords",
+            ]
+            for row in build.threshold_table:
+                mark = "taken" if row["taken"] else ""
+                lines.append(f"  {row['from']:.3f} .. {row['to']:.3f}        {row['n']:5d}   {row['rate']:5.0%}   {mark}")
         lines.append(f"Identity: {build.kept} domains kept from the previous build, {build.created} new, "
                      f"{len(build.retired)} retired" + (f" ({', '.join(build.retired)})" if build.retired else ""))
     lines.append("")

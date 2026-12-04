@@ -28,6 +28,15 @@ RRF_K = 60
 POOL = 200
 #: Below this cosine similarity a vector hit is not shown on its own (no keyword match).
 MIN_VECTOR_SIMILARITY = 0.25
+#: Query-to-repo cosine mapped onto 0..1 between these two values (all-MiniLM:
+#: unrelated pairs sit near 0.2-0.3, a close match is above 0.65). Set by
+#: reading 24 real queries: hits under 0.3 were never on topic.
+VECTOR_LOW, VECTOR_HIGH = 0.3, 0.65
+#: Hits below this relevance are dropped: fewer honest results beat padding.
+#: Measured on the same queries: above it hits are mostly on topic, below it
+#: mostly a shared common word ("Elden Ring save file manager" for "terminal
+#: file manager").
+MIN_RELEVANCE = 0.45
 
 _ELIGIBLE = [s.value for s in ELIGIBLE_STATUSES]
 _session_factory: Callable | None = None
@@ -223,13 +232,7 @@ def _quote(words: list[str]) -> str:
 
 
 def _why(repo: Repo, terms: list[str], best_sentence: str | None, matched_name: bool) -> str:
-    fields = {
-        "name": (repo.full_name or "").replace("/", " ").replace("-", " ").replace("_", " "),
-        "description": clean_inline(repo.description),
-        "topics": " ".join(t.replace("-", " ") for t in parse_topics(repo.topics)),
-        "summary": clean_inline(repo.summary),
-    }
-    hits = _word_hits(terms, fields)
+    hits = _word_hits(terms, _strong_fields(repo))
     parts = []
     if matched_name:
         parts.append("Name matches the search")
@@ -252,8 +255,36 @@ def _why(repo: Repo, terms: list[str], best_sentence: str | None, matched_name: 
 
 # --- Public functions ------------------------------------------------------------
 
-def search_repos(query: str, *, language: str | None = None, domain: str | None = None, limit: int = 10) -> list[dict]:
-    """Eligible repos for a free-text query: [{repo, score (0..1), why}], best first."""
+def _strong_fields(repo: Repo) -> dict[str, str]:
+    return {
+        "name": (repo.full_name or "").replace("/", " ").replace("-", " ").replace("_", " "),
+        "description": clean_inline(repo.description),
+        "topics": " ".join(t.replace("-", " ") for t in parse_topics(repo.topics)),
+        "summary": clean_inline(repo.summary),
+    }
+
+
+def relevance(cosine: float, strong_share: float, any_share: float, exact_name: bool) -> float:
+    """How well a repo answers the query, 0..1, from two independent signals.
+
+    Meaning: the query-to-repo cosine, rescaled. Words: the share of query
+    words found in the name, description, topics or summary, with words found
+    only in the README worth much less. Combined as a noisy OR, so either
+    signal alone can carry a hit and both together score higher. Word shares
+    are squared: matching two of three words is usually a shared common word,
+    not two thirds of an answer."""
+    if exact_name:
+        return 1.0
+    v = min(1.0, max(0.0, (cosine - VECTOR_LOW) / (VECTOR_HIGH - VECTOR_LOW)))
+    k = 0.75 * strong_share**2 + 0.25 * any_share**2
+    return 1.0 - (1.0 - v) * (1.0 - 0.8 * k)
+
+
+def search_repos(query: str, *, language: str | None = None, domain: str | None = None, limit: int = 10,
+                 _explain: bool = False) -> list[dict]:
+    """Eligible repos for a free-text query: [{repo, score (0..1), why}], best
+    first. Only hits with relevance of at least ``MIN_RELEVANCE`` come back,
+    so a query with nothing good returns few results or none."""
     limit = max(1, min(int(limit or 10), 100))
     parsed = parse_query(query or "")
     if not parsed.original:
@@ -282,30 +313,52 @@ def search_repos(query: str, *, language: str | None = None, domain: str | None 
     qvec = embedder.encode([text_query])[0]
     vector = _vector_ranking(qvec, allowed, languages, domain, POOL)
     sims = dict(vector)
-    vector_ranked = [rid for rid, s in vector if s >= MIN_VECTOR_SIMILARITY] or [rid for rid, _ in vector[:limit]]
-    keyword_ranked = [rid for rid, _ in keyword]
+    vector_ranked = [rid for rid, s in vector if s >= MIN_VECTOR_SIMILARITY]
+    keyword_ranked = [rid for rid, _score, _tier in keyword]
 
     # Exact name: someone typing "protobuf" wants the repo called protobuf first.
     wanted_name = re.sub(r"[^a-z0-9]+", "", parsed.original.lower())
     with factory() as session:
         names = {}
         if wanted_name and len(wanted_name) >= 3:
-            ids = set(vector_ranked[:POOL]) | set(keyword_ranked)
+            ids = set(vector_ranked) | set(keyword_ranked)
             for rid, full in session.execute(select(Repo.id, Repo.full_name).where(Repo.id.in_(ids))).all():
                 names[rid] = re.sub(r"[^a-z0-9]+", "", full.rsplit("/", 1)[-1].lower())
-        exact = [rid for rid in keyword_ranked + vector_ranked if names.get(rid) == wanted_name]
-    fused = _fuse([vector_ranked, keyword_ranked, list(dict.fromkeys(exact))], [1.0, 1.0, 2.0])
+        exact = set(rid for rid in keyword_ranked + vector_ranked if names.get(rid) == wanted_name)
+    fused = _fuse([vector_ranked, keyword_ranked, [r for r in keyword_ranked + vector_ranked if r in exact]],
+                  [1.0, 1.0, 2.0])
     if not fused:
         return []
-    best_possible = 2.0 / (RRF_K + 1)
-    top = sorted(fused, key=lambda rid: (-fused[rid], -sims.get(rid, 0.0)))[:limit]
+    pool = sorted(fused, key=lambda rid: (-fused[rid], -sims.get(rid, 0.0)))[: max(limit * 3, 30)]
 
     results: list[dict] = []
     with factory() as session:
-        repos = {r.id: r for r in session.query(Repo).filter(Repo.id.in_(top)).all()}
+        repos = {r.id: r for r in session.query(Repo).filter(Repo.id.in_(pool)).all()}
         slugs = {d.id: d.slug for d in session.query(Domain).all()}
+        # Keyword-only hits have no cosine yet: score them directly.
+        need = [rid for rid in pool if rid not in sims and rid in repos]
+        if need:
+            keys, vecs = store.fetch_vectors(store.get_collection(), [str(repos[r].github_id) for r in need])
+            by_gid = {repos[r].github_id: r for r in need}
+            for k, v in zip(keys, vecs):
+                sims[by_gid[int(k)]] = float(v @ qvec / max(np.linalg.norm(v), 1e-9))
+        tier_of = {rid: tier for rid, _score, tier in keyword}
+        scored = []
+        for rid in pool:
+            repo = repos.get(rid)
+            if repo is None:
+                continue
+            strong = {t for _f, found in _word_hits(terms, _strong_fields(repo)) for t in found}
+            strong_share = len(strong) / len(terms) if terms else 0.0
+            tier = tier_of.get(rid)
+            any_share = 1.0 if tier in (0, 1) else (max(strong_share, 0.5) if tier is not None else strong_share)
+            rel = relevance(sims.get(rid, 0.0), strong_share, any_share, rid in exact)
+            scored.append((rel, fused[rid], rid, strong_share, tier))
+        scored.sort(key=lambda t: (-t[0], -t[1]))
+        kept = [t for t in scored if _explain or t[0] >= MIN_RELEVANCE][:limit]
+
         # Pick the sentence closest to the query, for each hit, in one model call.
-        sentences = {rid: _sentences(repos[rid]) for rid in top if rid in repos}
+        sentences = {rid: _sentences(repos[rid]) for _r, _f, rid, _s, _t in kept}
         flat = [(rid, s) for rid, ss in sentences.items() for s in ss]
         best: dict[int, tuple[float, str]] = {}
         if flat:
@@ -313,16 +366,17 @@ def search_repos(query: str, *, language: str | None = None, domain: str | None 
             for (rid, s), v in zip(flat, vecs @ qvec):
                 if rid not in best or v > best[rid][0]:
                     best[rid] = (float(v), s)
-        for rid in top:
-            repo = repos.get(rid)
-            if repo is None:
-                continue
-            score = min(1.0, fused[rid] / best_possible)
-            results.append({
+        for rel, _f, rid, strong_share, tier in kept:
+            repo = repos[rid]
+            hit = {
                 "repo": _public(repo, slugs.get(repo.domain_id)),
-                "score": round(score, 3),
+                "score": round(rel, 3),
                 "why": _why(repo, terms, best.get(rid, (0, None))[1], rid in exact),
-            })
+            }
+            if _explain:
+                hit["signals"] = {"cosine": round(sims.get(rid, 0.0), 3), "strong": round(strong_share, 2),
+                                  "tier": tier, "rrf": round(fused[rid] / (2.0 / (RRF_K + 1)), 3)}
+            results.append(hit)
     return results
 
 

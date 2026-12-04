@@ -265,9 +265,41 @@ def _words(text: str) -> list[str]:
     return _WORD.findall(text)
 
 
-def is_prose(text: str, min_words: int = 6) -> bool:
+def _is_wide(ch: str) -> bool:
+    # Han, kana and hangul: one character carries about a word.
+    o = ord(ch)
+    return 0x2E80 <= o <= 0x9FFF or 0xAC00 <= o <= 0xD7AF or 0xF900 <= o <= 0xFAFF or 0x20000 <= o <= 0x2FFFF
+
+
+def latin_share(text: str | None) -> float:
+    """How much of a text's lettering is Latin script, 0..1 (1 for no letters).
+
+    A Han or kana character counts as three letters, so a Chinese sentence with
+    a couple of English product names still reads as Chinese."""
+    latin = other = 0.0
+    for ch in text or "":
+        if not ch.isalpha():
+            continue
+        if ord(ch) < 0x250:
+            latin += 1
+        else:
+            other += 3 if _is_wide(ch) else 1
+    total = latin + other
+    return latin / total if total else 1.0
+
+
+def is_latin(text: str | None) -> bool:
+    """Mostly Latin script. The embedding model reads English; prose in other
+    scripts lands in one corner of its space whatever it says, so it is kept
+    out of the embedding (the keyword index still has it)."""
+    return latin_share(text) >= 0.5
+
+
+def is_prose(text: str, min_words: int = 6, latin_only: bool = False) -> bool:
     """A real sentence or two about the project, not a command, a badge row or a link list."""
     if _CODE_START.match(text) or _FLUFF.match(text):
+        return False
+    if latin_only and not is_latin(text):
         return False
     tokens = text.split()
     words = _words(text)
@@ -287,12 +319,14 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
-def readme_prose(md: str | None, max_words: int = 160, skip: tuple[str, ...] = ()) -> list[str]:
+def readme_prose(md: str | None, max_words: int = 160, skip: tuple[str, ...] = (),
+                 latin_only: bool = True) -> list[str]:
     """The README's real prose, in order: paragraphs and descriptive list items
     from outside the boilerplate sections, up to ``max_words``.
 
     ``skip`` holds texts already said elsewhere (the description), so they are
-    not repeated.
+    not repeated. ``latin_only`` drops paragraphs written mostly in another
+    script (see ``is_latin``).
     """
     seen = {_norm(s) for s in skip if s}
     out: list[str] = []
@@ -301,7 +335,7 @@ def readme_prose(md: str | None, max_words: int = 160, skip: tuple[str, ...] = (
         if b.skipped or b.kind == "heading":
             continue
         min_words = 6 if b.kind == "para" else 4
-        if not is_prose(b.text, min_words=min_words):
+        if not is_prose(b.text, min_words=min_words, latin_only=latin_only):
             continue
         key = _norm(b.text)
         if not key or key in seen or any(key in s for s in seen if len(key) > 20):
@@ -366,6 +400,10 @@ LANGUAGE_TOPICS = frozenset({
 EMBED_MAX_WORDS = 190
 
 
+def _latin(text: str) -> str:
+    return text if is_latin(text) else ""
+
+
 def compose_embedding_text(repo, max_words: int = EMBED_MAX_WORDS) -> str:
     """Name, description, topics, summary, then README prose, cut to fit the
     model's window. ``repo`` is a Repo row or a dict with the same keys.
@@ -374,11 +412,13 @@ def compose_embedding_text(repo, max_words: int = EMBED_MAX_WORDS) -> str:
     they do, not by what they are written in. The language filter handles that.
     """
     name = humanize_name(_get(repo, "full_name"))
-    description = clean_inline(_get(repo, "description"))
+    # Text in a script the model cannot read is left out, so a Chinese or
+    # Russian project groups by its name and topics, not by its language.
+    description = _latin(clean_inline(_get(repo, "description")))
     topics = [
         t.replace("-", " ") for t in parse_topics(_get(repo, "topics")) if t.lower() not in LANGUAGE_TOPICS
     ]
-    summary = clean_inline(_get(repo, "summary"))
+    summary = _latin(clean_inline(_get(repo, "summary")))
 
     head: list[str] = []
     if name:
@@ -406,7 +446,7 @@ def keyword_document(repo, readme_words: int = 120) -> str:
     """Text for finding a cluster's distinctive words: topics, description,
     summary and the opening README prose."""
     topics = [t.replace("-", " ") for t in parse_topics(_get(repo, "topics"))]
-    description = clean_inline(_get(repo, "description"))
-    summary = clean_inline(_get(repo, "summary"))
+    description = _latin(clean_inline(_get(repo, "description")))
+    summary = _latin(clean_inline(_get(repo, "summary")))
     prose = readme_prose(_get(repo, "readme"), max_words=readme_words, skip=(description, summary))
     return "\n".join([". ".join(topics), description, summary, *prose])
