@@ -490,7 +490,10 @@ def write(doc, f, imgs):
         "**Root folder.** Loose scripts moved to `tools/checks` and `tools/reports`; the ones that call live "
         "APIs are no longer named like tests. September's void benchmark results moved to `archive/`. "
         "Logo files moved to `brand/`.",
-        "**CI.** `.github/workflows/ci.yml` runs the unit tests on every push.",
+        "**CI.** `.github/workflows/ci.yml` runs the unit tests on every push, and the last run on GitHub is green. "
+        "It caught two things my laptop could not: a newer FastAPI that instruments every request and failed "
+        "doing it (switched off, since nothing is exported), and one sign-in test that only passed by luck of "
+        "the HTTP client version (rewritten).",
         "**A command line.** `necromancer` (or `python -m necromancer.cli`) with one module per command group.",
     ])
 
