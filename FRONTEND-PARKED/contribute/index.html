@@ -1,7 +1,15 @@
 <!DOCTYPE html>
 <!--
   PARKED PAGE: "The Dig" (contribute projects, mark them, earn medals).
-  It is not linked from the landing page yet and nothing on it is sent to a server.
+  It is not linked from the landing page yet.
+
+  Two modes, chosen when the page loads (contribute.js):
+    live     the API answers GET /api/me on this origin: sign in, raise, second looks, your pile.
+             Try it locally: NECRO_PARKED=1 makes `necromancer serve` serve this folder at
+             /FRONTEND-PARKED/contribute/ beside the API (same origin, so the session cookie works).
+    preview  no API (opened from file://, a static host, or contributions switched off):
+             the original mock, which keeps the cart and the total in this browser only.
+  terms.html holds the contributor terms; the terms dialog loads its <article>.
 
   When it moves into FRONTEND/ (for example as FRONTEND/contribute.html), change these paths:
     ../../FRONTEND/css/tokens.css      ->  css/tokens.css
@@ -32,7 +40,10 @@
   <link rel="stylesheet" href="../../FRONTEND/css/base.css">
   <link rel="stylesheet" href="contribute.css">
 
-  <script>document.documentElement.classList.add('js');</script>
+  <script>document.documentElement.classList.add('js');
+    /* This page searches the sample only. An empty pool stops core.js asking for
+       data/pool.js beside this page, where there is none. */
+    window.NECRO_POOL = window.NECRO_POOL || { repos: [] };</script>
 
   <script defer src="../../FRONTEND/data/repos.js"></script>
   <script defer src="../../FRONTEND/js/core.js"></script>
@@ -47,7 +58,7 @@
         <span class="brand__mark"><img src="../../FRONTEND/assets/logo-mark.webp" alt="" width="34" height="34"></span>
         <span class="topbar__label">Back to the site</span>
       </a>
-      <p class="topbar__tag">Preview — nothing here is sent anywhere yet</p>
+      <p class="topbar__tag" data-preview>Preview — everything stays in this browser</p>
     </div>
   </header>
 
@@ -59,9 +70,43 @@
           <p class="eyebrow reveal">The Dig</p>
           <h1 class="display display--l dig__title reveal" style="--i:1">Bring out your <em>dead</em>.</h1>
           <p class="lede dig__lede reveal" style="--i:2">Know a good project that nobody has heard of? Add it to the pool and tell us what state it is in. They are usually not dead, which is rather the point.</p>
+          <p class="offnote" id="off-note" data-preview hidden>Contributions are switched off on this server for now, so this runs as a preview and keeps everything in this browser.</p>
         </div>
         <div class="dig__head-vine" aria-hidden="true"></div>
       </header>
+
+      <!-- Live mode only: who is digging. -->
+      <section class="who" id="who" data-live aria-labelledby="who-title">
+        <h2 class="sr-only" id="who-title">Your account</h2>
+
+        <div class="who__row" id="who-out" hidden>
+          <p class="who__text">Sign in to raise anything. We see your public GitHub profile and nothing else.</p>
+          <div class="who__acts">
+            <a class="btn" id="login-btn" href="/api/auth/login" hidden>Sign in with GitHub</a>
+          </div>
+        </div>
+
+        <form class="devin" id="dev-form" novalidate hidden>
+          <p class="devin__tag">Local test sign-in — development servers only</p>
+          <label class="sr-only" for="dev-login">Made-up username</label>
+          <div class="field devin__field">
+            <input class="field__input devin__input" id="dev-login" name="login" type="text" value="dev-digger" maxlength="39" autocomplete="off" autocapitalize="off" spellcheck="false">
+          </div>
+          <button class="btn btn--sm" type="submit">Sign in as this name</button>
+        </form>
+
+        <div class="who__row who__row--in" id="who-in" hidden>
+          <span class="who__face" id="who-face" aria-hidden="true"></span>
+          <p class="who__name">Signed in as <b id="who-login"></b></p>
+          <p class="who__left" id="who-left"></p>
+          <div class="who__acts">
+            <a class="btn btn--ghost btn--sm" href="#yours">Your pile</a>
+            <button class="btn btn--ghost btn--sm" type="button" id="logout-btn">Sign out</button>
+          </div>
+        </div>
+
+        <div class="who__note" id="who-note" role="status" aria-live="polite"></div>
+      </section>
 
       <div class="dig__layout">
 
@@ -277,6 +322,7 @@
 
                   <div class="mark__actions">
                     <button class="btn btn--leaf mark__add" type="submit" id="add-btn" disabled>Add to the cart</button>
+                    <p class="mark__msg" id="mark-msg" role="alert"></p>
                   </div>
                 </fieldset>
               </form>
@@ -307,6 +353,7 @@
               <div class="cart__body">
                 <p class="cart__empty" id="cart-empty">The cart is empty. It usually is, at first.</p>
                 <p class="cart__count" id="cart-count" hidden></p>
+                <p class="cart__left" id="cart-left" data-live></p>
                 <ol class="cart__list" id="cart-list" aria-label="On the cart"></ol>
                 <div class="cart__actions" id="cart-actions" hidden>
                   <button class="btn btn--gold cart__raise" type="button" id="raise-btn">Raise 0</button>
@@ -318,6 +365,71 @@
           </section>
         </div>
       </div>
+
+      <!-- Live mode only: the second look. A project somebody else raised, without their label. -->
+      <section class="look" id="look" data-live aria-labelledby="look-title">
+        <header class="look__head">
+          <p class="eyebrow eyebrow--center">The second look</p>
+          <h2 class="display display--m" id="look-title">Somebody else’s <em>find</em>.</h2>
+          <p class="lede look__lede">Every label waits for a second opinion before it counts. You get the project and the facts, and not a word about what the first person said. Pick the label you would have picked.</p>
+        </header>
+
+        <div class="bench" id="bench" data-state="out">
+          <div class="bench__frame">
+
+            <div class="bench__idle" data-when="idle out empty">
+              <svg class="bench__art" viewBox="0 0 132 72" aria-hidden="true" focusable="false">
+                <path class="gl" pathLength="1" d="M4 62H128"/>
+                <path class="gl gl--dim" pathLength="1" d="M20 62C30 50 58 48 74 62"/>
+                <g transform="translate(46 58) rotate(-8) scale(1.5)"><g class="gl-bone"><rect x="-4.8" y="-1.15" width="9.6" height="2.3"/><circle cx="-5.2" cy="-1.5" r="1.75"/><circle cx="-5.2" cy="1.5" r="1.75"/><circle cx="5.2" cy="-1.5" r="1.75"/><circle cx="5.2" cy="1.5" r="1.75"/></g></g>
+                <path class="gl" pathLength="1" d="M78 30a14 14 0 1 0 28 0a14 14 0 1 0-28 0"/>
+                <path class="gl gl--dim" pathLength="1" d="M83.4 24.6C85.4 21 88.6 19.4 92 19.4"/>
+                <path class="gl" pathLength="1" d="M82 40L66 54"/>
+                <path class="gl" pathLength="1" d="M108 62C108 56 108.4 51.4 110.4 48"/>
+                <path class="gl-leaf__blade" d="M110.2 50.4C110.8 45.6 114.4 42.8 119.4 43.2 118.8 48 115.2 50.8 110.2 50.4Z"/>
+                <path class="gl gl--dim gl--grit" pathLength="1" d="M10 67h1M60 68h1M96 67h1"/>
+              </svg>
+              <p class="bench__line" id="bench-line">Sign in, and we will hand you one.</p>
+              <div class="bench__acts">
+                <button class="btn btn--leaf" type="button" id="look-start" data-when="idle empty">Hand me one</button>
+              </div>
+              <p class="bench__small" id="bench-small"></p>
+            </div>
+
+            <div class="bench__busy" data-when="busy"><span class="fact__val--wait">Digging one out…</span></div>
+
+            <form class="bench__item" id="look-form" data-when="item" novalidate>
+              <article class="specimen look__sheet" id="look-sheet" aria-labelledby="look-name"></article>
+              <fieldset class="mark__set look__set" id="look-set">
+                <legend class="look__legend">Your label</legend>
+                <div id="look-labels"></div>
+                <div class="look__extra">
+                  <div class="note">
+                    <label class="note__label" for="look-note">Why? (optional)</label>
+                    <div class="field note__field">
+                      <input class="field__input note__input" id="look-note" name="note" type="text" maxlength="160" autocomplete="off" placeholder="One line is plenty">
+                    </div>
+                  </div>
+                </div>
+                <div class="look__acts">
+                  <button class="btn btn--leaf" type="submit" id="look-submit" disabled>Give my look</button>
+                  <button class="btn btn--ghost btn--sm" type="button" id="look-pass">Not sure — pass</button>
+                </div>
+              </fieldset>
+            </form>
+
+            <div class="bench__done" data-when="done" tabindex="-1" id="look-done">
+              <p class="bench__verdict" id="look-verdict"></p>
+              <p class="bench__small" id="look-after"></p>
+              <div class="bench__acts">
+                <button class="btn btn--leaf" type="button" id="look-next">Next one</button>
+              </div>
+            </div>
+
+            <p class="bench__msg" id="look-msg" role="status" aria-live="polite"></p>
+          </div>
+        </div>
+      </section>
 
       <!-- The medals -->
       <section class="medals" id="medals" aria-labelledby="medals-title">
@@ -332,10 +444,15 @@
         <div class="medals__progress">
           <p class="medals__line" id="medal-line" aria-live="polite"></p>
           <div class="medals__meter" aria-hidden="true"><span class="medals__meter-fill" id="medal-meter"></span></div>
-          <p class="medals__note">Kept in this browser for now — accounts come later</p>
+          <p class="medals__note" id="medal-note">Kept in this browser for now — accounts come later</p>
+          <dl class="tally" id="medal-tally" data-live>
+            <div class="tally__item"><dt>Waiting for a look</dt><dd id="tally-pending">0</dd></div>
+            <div class="tally__item"><dt>Disputed</dt><dd id="tally-disputed">0</dd></div>
+            <div class="tally__item"><dt>Looks given</dt><dd id="tally-looks">0</dd></div>
+          </dl>
         </div>
 
-        <div class="preview" role="group" aria-labelledby="preview-label">
+        <div class="preview" role="group" aria-labelledby="preview-label" data-preview>
           <span class="preview__tag">Design preview</span>
           <span class="preview__label" id="preview-label">Preview a total:</span>
           <div class="preview__opts" id="preview-opts">
@@ -351,6 +468,44 @@
         <p class="sr-only" id="medal-status" aria-live="polite"></p>
       </section>
 
+      <!-- Live mode only: what you raised, and your account. -->
+      <section class="yours" id="yours" data-live aria-label="Your pile and your account">
+        <div class="pile" aria-labelledby="pile-title">
+          <div class="yours__head">
+            <h2 class="yours__title" id="pile-title">Your pile</h2>
+            <p class="yours__count" id="pile-count"></p>
+          </div>
+          <p class="pile__empty" id="pile-empty">Nothing raised yet. The cart is up there.</p>
+          <ol class="pile__list" id="pile-list" aria-labelledby="pile-title"></ol>
+          <button class="btn btn--ghost btn--sm pile__more" type="button" id="pile-more" hidden>Show older ones</button>
+          <p class="pile__msg" id="pile-msg" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="acct" aria-labelledby="acct-title">
+          <div class="yours__head">
+            <h2 class="yours__title" id="acct-title">Your account</h2>
+          </div>
+          <p class="acct__text">Everything we hold about you, in one file. It is shorter than you would think.</p>
+          <a class="btn btn--sm acct__export" id="export-link" href="/api/me/export" download="necromancer-my-data.json">Download my data</a>
+
+          <div class="acct__danger">
+            <button class="btn btn--ghost btn--sm acct__delete" type="button" id="delete-open" aria-expanded="false" aria-controls="delete-box">Delete my account</button>
+            <form class="confirm" id="delete-box" novalidate hidden>
+              <p class="confirm__text">This removes your profile, your notes and your medals, and signs you out. Your labels stay in the pool with nothing left that ties them to you, so the work is not lost.</p>
+              <label class="note__label" for="delete-name">Type your username to confirm</label>
+              <div class="field note__field">
+                <input class="field__input note__input" id="delete-name" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+              </div>
+              <div class="confirm__acts">
+                <button class="btn btn--sm btn--ember" type="submit" id="delete-go" disabled>Delete it for good</button>
+                <button class="btn btn--ghost btn--sm" type="button" id="delete-keep">Keep it</button>
+              </div>
+            </form>
+          </div>
+          <p class="acct__msg" id="acct-msg" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+
       <!-- House rules -->
       <section class="rules" aria-labelledby="rules-title">
         <h2 class="rules__title" id="rules-title">House rules</h2>
@@ -361,6 +516,7 @@
           <li class="rules__item"><span class="rules__num" aria-hidden="true">4</span><span class="rules__text">A blank beats a guess</span></li>
           <li class="rules__item"><span class="rules__num" aria-hidden="true">5</span><span class="rules__text">Stars do not count here either</span></li>
         </ol>
+        <p class="rules__more"><a href="terms.html">The full contributor terms</a></p>
       </section>
     </div>
   </main>
@@ -376,6 +532,25 @@
 
   <!-- Phones: a small count that follows you down to the cart. -->
   <a class="cart-pill" id="cart-pill" href="#cart" hidden><span class="cart-pill__n" id="cart-pill-n">0</span> <span id="cart-pill-text">on the cart</span></a>
+
+  <!-- Live mode: the contributor terms, before the first raise or look. -->
+  <dialog class="terms-dlg" id="terms-dlg" aria-labelledby="terms-dlg-title">
+    <form class="terms-dlg__frame" method="dialog" id="terms-form">
+      <header class="terms-dlg__head">
+        <p class="eyebrow">Before you start</p>
+        <h2 class="terms-dlg__title" id="terms-dlg-title">The small print, in <em>large</em> print.</h2>
+      </header>
+      <div class="terms-dlg__body" id="terms-body" tabindex="0" aria-label="Contributor terms"></div>
+      <footer class="terms-dlg__foot">
+        <p class="terms-dlg__small" id="terms-small">Accepting records which version you read, and when — <a href="terms.html" target="_blank" rel="noopener">open them on their own page</a></p>
+        <p class="terms-dlg__msg" id="terms-msg" role="alert"></p>
+        <div class="terms-dlg__acts">
+          <button class="btn btn--leaf" type="button" id="terms-accept">I accept</button>
+          <button class="btn btn--ghost btn--sm" type="button" id="terms-cancel">Not now</button>
+        </div>
+      </footer>
+    </form>
+  </dialog>
 
   <div class="grain" aria-hidden="true"></div>
 </body>
