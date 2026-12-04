@@ -5,6 +5,7 @@ from typing import Optional
 from dataclasses import dataclass
 
 from necromancer.db.models import Repo, RepoStatus
+from necromancer.utils.readme_stats import link_dump_reason
 
 SMALL_REPO_THRESHOLD = 50  # KB
 
@@ -66,7 +67,7 @@ def heuristic_classify(repo: Repo) -> Optional[HeuristicResult]:
     Fast rule-based pre-filter (reference Section 2).
 
     Returns:
-        HeuristicResult with DEAD/ABANDONED for obvious cases (skip LLM).
+        HeuristicResult with DEAD/ABANDONED/GENERATED for obvious cases (skip LLM).
         None if inconclusive (pass to LLM).
     """
     # Hard short-circuits — skip LLM entirely
@@ -75,6 +76,10 @@ def heuristic_classify(repo: Repo) -> Optional[HeuristicResult]:
 
     if _contains_deprecation_notice(repo.readme, repo.description):
         return HeuristicResult(RepoStatus.DEAD, 0.95, ["Explicit deprecation/supersession notice"])
+
+    dump_reason = link_dump_reason(repo.readme)
+    if dump_reason:
+        return HeuristicResult(RepoStatus.GENERATED, 0.9, [dump_reason])
 
     # Soft signals — count, don't hard-decide alone
     signals = 0
@@ -111,4 +116,7 @@ def should_skip_llm(result: Optional[HeuristicResult]) -> bool:
     """Return True if we can confidently skip LLM classification."""
     if result is None:
         return False
-    return result.status in (RepoStatus.DEAD, RepoStatus.ABANDONED) and result.confidence > 0.75
+    return (
+        result.status in (RepoStatus.DEAD, RepoStatus.ABANDONED, RepoStatus.GENERATED)
+        and result.confidence > 0.75
+    )

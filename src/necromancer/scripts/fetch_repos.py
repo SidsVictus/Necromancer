@@ -1,3 +1,4 @@
+"""Trawler: fetch repos via REST search + GraphQL details (1 point/query)."""
 import asyncio
 import json
 from datetime import datetime
@@ -10,7 +11,8 @@ from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TaskPr
 from necromancer.config import settings
 from necromancer.db.session import init_db, get_session
 from necromancer.db.models import Repo, RepoStatus
-from necromancer.github.client import GitHubClient, get_github_client
+from necromancer.github.client import GitHubClient
+from necromancer.github.graphql_client import GraphQLClient
 from necromancer.utils.deps import parse_dependencies
 from necromancer.utils.heuristic_filter import heuristic_classify, should_skip_llm
 
@@ -18,14 +20,8 @@ app = typer.Typer()
 console = Console()
 
 MANIFEST_FILES = [
-    "package.json",
-    "requirements.txt",
-    "pyproject.toml",
-    "Cargo.toml",
-    "go.mod",
-    "pom.xml",
-    "build.gradle",
-    "composer.json",
+    "package.json", "requirements.txt", "pyproject.toml",
+    "Cargo.toml", "go.mod", "pom.xml", "build.gradle", "composer.json",
 ]
 
 LANGUAGES = ["Python", "JavaScript", "TypeScript", "Go", "Rust", "Java", "C#", "C++", "Ruby", "PHP"]
@@ -34,58 +30,69 @@ STAR_BUCKETS = [(10, 50), (50, 200), (200, 1000), (1000, 5000)]
 
 
 def parse_github_dt(value: str | None) -> datetime | None:
-    """Parse GitHub ISO datetime string to Python datetime."""
     if not value:
         return None
-    try:
-        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
-    except ValueError:
+    for fmt in ("%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%dT%H:%M:%S.%fZ"):
         try:
-            return datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%fZ")
+            return datetime.strptime(value, fmt)
         except ValueError:
-            return None
+            continue
+    return None
 
 
-async def fetch_repo_full(client: GitHubClient, owner: str, name: str) -> Optional[dict]:
+def parse_deps_from_graphql(deps_json: str | None, readme: str | None) -> dict:
+    """Parse dependency files from GraphQL response."""
+    if not deps_json:
+        return {}
     try:
-        repo_data = await client.get_repo(owner, name)
-        readme = await client.get_readme(owner, name)
-        issues = await client.get_issues(owner, name, per_page=20)
+        raw_deps = json.loads(deps_json)
+    except (json.JSONDecodeError, TypeError):
+        return {}
 
-        deps = {}
-        for manifest in MANIFEST_FILES:
-            content = await client.get_file_content(owner, name, manifest)
-            if content:
-                parsed = parse_dependencies(manifest, content)
-                if parsed:
-                    deps[manifest] = parsed
-                break
-
-        return {
-            "github_id": repo_data["id"],
-            "full_name": repo_data["full_name"],
-            "description": repo_data["description"],
-            "stars": repo_data["stargazers_count"],
-            "language": repo_data["language"],
-            "topics": json.dumps(repo_data.get("topics", [])),
-            "pushed_at": parse_github_dt(repo_data["pushed_at"]),
-            "created_at": parse_github_dt(repo_data["created_at"]),
-            "license": repo_data.get("license", {}).get("spdx_id") if repo_data.get("license") else None,
-            "size_kb": repo_data["size"],
-            "default_branch": repo_data["default_branch"],
-            "readme": readme,
-            "deps": json.dumps(deps) if deps else None,
-            "archived": repo_data.get("archived", False),
-        }
-    except Exception as e:
-        console.print(f"[red]Error fetching {owner}/{name}: {e}[/red]")
-        return None
+    parsed = {}
+    for fname, content in raw_deps.items():
+        if content:
+            result = parse_dependencies(fname, content)
+            if result:
+                parsed[fname] = result
+    return parsed
 
 
-async def search_and_store(language: str, target_per_bucket: int, client: GitHubClient):
-    """Trawler: fetch repos across star buckets, run heuristic, store with final or UNKNOWN status."""
+async def search_repos_rest(language: str, lo: int, hi: int, client: GitHubClient, seen_ids: set[int]) -> list[dict]:
+    """Search GitHub REST API for repos in a star bucket. Returns search items."""
+    query = f"language:{language} stars:{lo}..{hi} fork:false archived:false"
+    items = []
+    page = 1
+    max_pages = 5  # 5 pages × 100 = 500 candidates per bucket
+
+    while page <= max_pages:
+        result = await client.search_repos(query, per_page=100, page=page, sort="updated", order="desc")
+        page_items = result.get("items", [])
+        if not page_items:
+            break
+
+        for item in page_items:
+            gid = item["id"]
+            if gid not in seen_ids:
+                items.append(item)
+                seen_ids.add(gid)
+
+        page += 1
+        await asyncio.sleep(1)
+
+    return items
+
+
+async def fetch_and_store(
+    language: str,
+    target_per_bucket: int,
+    rest_client: GitHubClient,
+    gql_client: GraphQLClient,
+):
+    """Fetch repos: REST search + GraphQL details (1 point/query)."""
     stored = 0
     heuristic_skip = 0
+    gql_calls = 0
     all_stars = []
     seen_ids: set[int] = set()
 
@@ -102,52 +109,86 @@ async def search_and_store(language: str, target_per_bucket: int, client: GitHub
             TaskProgressColumn(),
             console=console,
         ) as progress:
-            task = progress.add_task(f"Fetching {language} repos", total=total_target)
+            task = progress.add_task(f"Fetching {language}", total=total_target)
 
             for lo, hi in STAR_BUCKETS:
-                query = f"language:{language} stars:{lo}..{hi} fork:false archived:false"
                 bucket_stored = 0
-                page = 1
 
-                while bucket_stored < target_per_bucket:
-                    result = await client.search_repos(
-                        query, per_page=100, page=page, sort="updated", order="desc"
-                    )
-                    items = result.get("items", [])
-                    if not items:
+                # Step 1: REST search to find candidates
+                items = await search_repos_rest(language, lo, hi, rest_client, seen_ids)
+
+                # Step 2: Tier 1 filter on REST metadata (free)
+                candidates = []
+                for item in items:
+                    if bucket_stored >= target_per_bucket:
                         break
 
-                    for item in items:
-                        if bucket_stored >= target_per_bucket:
-                            break
+                    # Tier 1: hard rejects on REST metadata
+                    desc = (item.get("description") or "").lower()
+                    if item.get("archived"):
+                        continue
+                    if any(marker in desc for marker in ["deprecated", "no longer maintained", "archived"]):
+                        continue
 
-                        gid = item["id"]
-                        if gid in seen_ids:
-                            continue
-                        seen_ids.add(gid)
+                    candidates.append(item)
 
-                        full = await fetch_repo_full(client, item["owner"]["login"], item["name"])
-                        if full and full.get("readme"):
-                            temp_repo = Repo(**full, status=RepoStatus.UNKNOWN)
-                            heuristic = heuristic_classify(temp_repo)
+                # Step 3: GraphQL fetch for survivors (1 point each)
+                for item in candidates:
+                    if bucket_stored >= target_per_bucket:
+                        break
 
-                            if should_skip_llm(heuristic):
-                                full["status"] = heuristic.status
-                                heuristic_skip += 1
-                            else:
-                                full["status"] = RepoStatus.UNKNOWN
+                    owner = item["owner"]["login"]
+                    name = item["name"]
 
-                            repo = Repo(**full)
-                            session.add(repo)
-                            if stored % 50 == 0:
-                                session.flush()
-                            bucket_stored += 1
-                            stored += 1
-                            all_stars.append(full.get("stars", 0))
-                            progress.update(task, advance=1)
+                    gql_result = await gql_client.fetch_repo(owner, name, [language])
+                    gql_calls += 1
 
-                    page += 1
-                    await asyncio.sleep(1)
+                    if not gql_result:
+                        continue
+
+                    # Skip forks
+                    if gql_result.get("is_fork"):
+                        continue
+
+                    # Parse dependencies from GraphQL response
+                    deps = parse_deps_from_graphql(gql_result.get("deps"), gql_result.get("readme"))
+
+                    # Build repo data matching DB schema
+                    full = {
+                        "github_id": item["id"],
+                        "full_name": item["full_name"],
+                        "description": gql_result.get("description") or item.get("description"),
+                        "stars": gql_result.get("stars", 0),
+                        "language": gql_result.get("language") or item.get("language"),
+                        "topics": json.dumps(item.get("topics", [])),
+                        "pushed_at": parse_github_dt(gql_result.get("pushed_at")),
+                        "created_at": parse_github_dt(gql_result.get("created_at")),
+                        "license": gql_result.get("license"),
+                        "size_kb": item.get("size", 0),
+                        "default_branch": gql_result.get("default_branch"),
+                        "archived": gql_result.get("archived", False),
+                        "readme": gql_result.get("readme"),
+                        "deps": json.dumps(deps) if deps else None,
+                    }
+
+                    # Step 4: Tier 2 heuristic on GraphQL response (free)
+                    temp_repo = Repo(**full, status=RepoStatus.UNKNOWN)
+                    heuristic = heuristic_classify(temp_repo)
+
+                    if should_skip_llm(heuristic):
+                        full["status"] = heuristic.status
+                        heuristic_skip += 1
+                    else:
+                        full["status"] = RepoStatus.UNKNOWN
+
+                    repo = Repo(**full)
+                    session.add(repo)
+                    if stored % 50 == 0:
+                        session.flush()
+                    bucket_stored += 1
+                    stored += 1
+                    all_stars.append(full.get("stars", 0))
+                    progress.update(task, advance=1)
 
             session.commit()
 
@@ -158,23 +199,27 @@ async def search_and_store(language: str, target_per_bucket: int, client: GitHub
             f"[cyan]{language}: {stored} repos, stars min={min_s} max={max_s} median={med_s}[/cyan]"
         )
 
-    console.print(f"[yellow]Heuristic skipped {heuristic_skip} {language} repos (no LLM needed)[/yellow]")
+    console.print(f"[yellow]Heuristic skipped {heuristic_skip} repos (no LLM needed)[/yellow]")
+    console.print(f"[dim]GraphQL calls: {gql_calls} ({gql_calls} points)[/dim]")
     return all_stars
 
 
 async def run_fetch(languages: list[str], per_bucket: int):
     init_db()
     total_per_lang = per_bucket * len(STAR_BUCKETS)
-    console.print(f"[green]Starting trawler for {len(languages)} languages, {total_per_lang} each (4 star buckets)[/green]")
+    console.print(f"[green]Starting trawler: {len(languages)} languages, {total_per_lang} each[/green]")
+    console.print("[dim]Pipeline: REST search -> Tier 1 filter -> GraphQL (1 pt/each) -> Tier 2 filter -> store[/dim]")
 
-    client = GitHubClient()
+    rest_client = GitHubClient()
+    gql_client = GraphQLClient()
     all_stars = []
     try:
         for lang in languages:
-            stars = await search_and_store(lang, per_bucket, client)
+            stars = await fetch_and_store(lang, per_bucket, rest_client, gql_client)
             all_stars.extend(stars)
     finally:
-        await client.close()
+        await rest_client.close()
+        await gql_client.close()
 
     if all_stars:
         all_stars.sort()

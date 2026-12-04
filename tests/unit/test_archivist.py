@@ -65,6 +65,22 @@ class TestParseResult:
         })
         assert result.status == RepoStatus.COMPLETE
 
+    def test_parse_generated(self):
+        result = self.archivist._parse_result({
+            "eligibility": "INELIGIBLE",
+            "sub_status": "GENERATED",
+            "reason": "Link dump"
+        })
+        assert result.status == RepoStatus.GENERATED
+
+    def test_parse_generated_beats_eligible_vote(self):
+        result = self.archivist._parse_result({
+            "eligibility": "ELIGIBLE",
+            "sub_status": "GENERATED",
+            "reason": "Bot pushes every 12h but content is derived"
+        })
+        assert result.status == RepoStatus.GENERATED
+
 
 class TestBuildBatchPrompt:
     def setup_method(self):
@@ -93,6 +109,25 @@ class TestBuildBatchPrompt:
         prompt = self.archivist._build_batch_prompt([repo])
         assert "..." in prompt
 
+    def test_batch_prompt_includes_file_tree_and_meta(self, tmp_db):
+        repo = Repo(
+            github_id=11116,
+            full_name="test/tree",
+            description="Tree repo",
+            stars=42,
+            language="Go",
+            readme="x",
+            file_tree="cmd/, main.go",
+            size_kb=2048,
+            license="MIT",
+            status=RepoStatus.UNKNOWN,
+        )
+        tmp_db.add(repo)
+        tmp_db.commit()
+        prompt = self.archivist._build_batch_prompt([repo])
+        assert "Top-level files: cmd/, main.go" in prompt
+        assert "Meta: language=Go stars=42 size=2048KB license=MIT" in prompt
+
 
 class TestClassify:
     def setup_method(self):
@@ -114,6 +149,26 @@ class TestClassify:
     async def test_classify_skips_llm_for_archived(self, archived_repo):
         result = await self.archivist.classify(archived_repo)
         assert result.status == RepoStatus.DEAD
+        self.provider.classify.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_classify_skips_llm_for_link_dump(self, tmp_db):
+        repo = Repo(
+            github_id=99999,
+            full_name="test/star-list",
+            description="A curated list of my GitHub stars, updated automatically",
+            stars=43,
+            readme="\n".join(f"- [proj{i}](https://github.com/u/{i})" for i in range(60)),
+            license="MIT",
+            deps='{"pkg": "1.0"}',
+            size_kb=100,
+            status=RepoStatus.UNKNOWN,
+        )
+        tmp_db.add(repo)
+        tmp_db.commit()
+        result = await self.archivist.classify(repo)
+        assert result.status == RepoStatus.GENERATED
+        assert "link-ratio 100%" in result.reason
         self.provider.classify.assert_not_called()
 
     @pytest.mark.asyncio
@@ -190,6 +245,67 @@ class TestFormatPrompt:
         tmp_db.commit()
         prompt = self.archivist._format_prompt(repo)
         assert "None" in prompt
+
+    def test_format_includes_description_and_link_ratio(self, sample_repo):
+        prompt = self.archivist._format_prompt(sample_repo)
+        assert "Description: A test repository" in prompt
+        assert "README link-ratio: 0% of lines" in prompt
+
+    def test_format_offers_generated_sub_status(self, sample_repo):
+        prompt = self.archivist._format_prompt(sample_repo)
+        assert '"COMPLETE|MAINTAINED|ABANDONED|DEAD|GENERATED"' in prompt
+
+    def test_format_flags_link_dump(self, tmp_db):
+        repo = Repo(
+            github_id=11112,
+            full_name="test/star-list",
+            description="A curated list of my GitHub stars, updated automatically",
+            stars=43,
+            readme="\n".join(f"- [proj{i}](https://example.com/{i})" for i in range(60)),
+            status=RepoStatus.UNKNOWN,
+        )
+        tmp_db.add(repo)
+        tmp_db.commit()
+        prompt = self.archivist._format_prompt(repo)
+        assert "README link-ratio: 100% of lines" in prompt
+
+    def test_format_includes_name_and_file_tree(self, tmp_db):
+        repo = Repo(
+            github_id=11114,
+            full_name="owner/tree-demo",
+            description="Has a tree",
+            stars=7,
+            language="Python",
+            topics='["cli"]',
+            readme="hi",
+            file_tree="src/, app.py",
+            status=RepoStatus.UNKNOWN,
+        )
+        tmp_db.add(repo)
+        tmp_db.commit()
+        prompt = self.archivist._format_prompt(repo)
+        assert "Name: owner/tree-demo" in prompt
+        assert "Top-level files: src/, app.py" in prompt
+        assert "Topics: cli" in prompt
+
+    def test_format_marks_missing_evidence_as_unknown(self):
+        # Detached (never flushed): size_kb/file_tree stay exactly as constructed,
+        # which is how the benchmark feeds snapshot rows into the prompt.
+        repo = Repo(
+            github_id=11115,
+            full_name="owner/bare",
+            description=None,
+            stars=0,
+            readme=None,
+            file_tree=None,
+            size_kb=None,
+            status=RepoStatus.UNKNOWN,
+        )
+        prompt = self.archivist._format_prompt(repo)
+        assert "Top-level files: (not fetched)" in prompt
+        assert "Size: unknown KB" in prompt
+        assert "Description: (no description)" in prompt
+        assert "README (0 chars total" in prompt
 
 
 def mock_llm_provider():

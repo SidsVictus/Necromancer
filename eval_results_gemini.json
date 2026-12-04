@@ -1,0 +1,154 @@
+{
+  "provider": "gemini",
+  "elapsed_seconds": 101.60087180000119,
+  "results": {
+    "binary": {
+      "accuracy": 0.8,
+      "macro_f1": 0.7619047619047619,
+      "per_class": {
+        "ELIGIBLE": {
+          "precision": 0.75,
+          "recall": 1.0,
+          "f1": 0.8571428571428571,
+          "support": 6
+        },
+        "INELIGIBLE": {
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6666666666666666,
+          "support": 4
+        }
+      },
+      "confusion_matrix": {
+        "ELIGIBLE": {
+          "ELIGIBLE": 6,
+          "INELIGIBLE": 0
+        },
+        "INELIGIBLE": {
+          "ELIGIBLE": 2,
+          "INELIGIBLE": 2
+        }
+      }
+    },
+    "four_way": {
+      "accuracy": 0.4,
+      "macro_f1": 0.18181818181818182,
+      "per_class": {
+        "COMPLETE": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0,
+          "support": 2
+        },
+        "MAINTAINED": {
+          "precision": 0.5714285714285714,
+          "recall": 1.0,
+          "f1": 0.7272727272727273,
+          "support": 4
+        },
+        "ABANDONED": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0,
+          "support": 2
+        },
+        "DEAD": {
+          "precision": 0,
+          "recall": 0.0,
+          "f1": 0,
+          "support": 2
+        }
+      },
+      "confusion_matrix": {
+        "COMPLETE": {
+          "COMPLETE": 0,
+          "MAINTAINED": 2,
+          "ABANDONED": 0,
+          "DEAD": 0
+        },
+        "MAINTAINED": {
+          "COMPLETE": 0,
+          "MAINTAINED": 4,
+          "ABANDONED": 0,
+          "DEAD": 0
+        },
+        "ABANDONED": {
+          "COMPLETE": 1,
+          "MAINTAINED": 1,
+          "ABANDONED": 0,
+          "DEAD": 0
+        },
+        "DEAD": {
+          "COMPLETE": 0,
+          "MAINTAINED": 0,
+          "ABANDONED": 2,
+          "DEAD": 0
+        }
+      }
+    },
+    "predictions": {
+      "pallets/flask": "MAINTAINED",
+      "django/django": "MAINTAINED",
+      "sharkdp/fd": "MAINTAINED",
+      "sharkdp/bat": "MAINTAINED",
+      "github/hub": "COMPLETE",
+      "meteor/meteor": "MAINTAINED",
+      "atom/atom": "ABANDONED",
+      "adobe/brackets": "ABANDONED",
+      "requests/requests": "MAINTAINED",
+      "psf/black": "MAINTAINED"
+    }
+  },
+  "details": {
+    "pallets/flask": {
+      "status": "MAINTAINED",
+      "reason": "Flask is a fully functional, production-ready, and actively maintained Python web framework.",
+      "heuristic_confidence": null
+    },
+    "django/django": {
+      "status": "MAINTAINED",
+      "reason": "Actively updated repository with modern dependencies and active test scripts.",
+      "heuristic_confidence": null
+    },
+    "sharkdp/fd": {
+      "status": "MAINTAINED",
+      "reason": "fd is a widely used, fully functional, and actively maintained filesystem search tool.",
+      "heuristic_confidence": null
+    },
+    "sharkdp/bat": {
+      "status": "MAINTAINED",
+      "reason": "Popular, well-documented tool with recent commit activity and active maintenance.",
+      "heuristic_confidence": null
+    },
+    "github/hub": {
+      "status": "COMPLETE",
+      "reason": "hub is a complete, fully functional command-line tool wrapping Git to extend it with GitHub capabilities, available across major package managers.",
+      "heuristic_confidence": null
+    },
+    "meteor/meteor": {
+      "status": "MAINTAINED",
+      "reason": "Meteor is a well-established and actively maintained full-stack JavaScript platform with recent updates, comprehensive documentation, and modern dependencies.",
+      "heuristic_confidence": null
+    },
+    "atom/atom": {
+      "status": "ABANDONED",
+      "reason": "Atom has been officially sunsetted and archived by GitHub on December 15, 2022.",
+      "heuristic_confidence": null
+    },
+    "adobe/brackets": {
+      "status": "ABANDONED",
+      "reason": "Adobe officially ended support for Brackets in September 2021 and recommended users migrate to Visual Studio Code.",
+      "heuristic_confidence": null
+    },
+    "requests/requests": {
+      "status": "MAINTAINED",
+      "reason": "Requests is a ubiquitous, highly maintained Python HTTP library actively supported on PyPI with recent updates.",
+      "heuristic_confidence": null
+    },
+    "psf/black": {
+      "status": "MAINTAINED",
+      "reason": "Black is a production-ready, heavily used, and actively maintained Python code formatter with continuous releases and recent commit activity.",
+      "heuristic_confidence": null
+    }
+  }
+}

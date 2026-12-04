@@ -56,10 +56,10 @@ def needs_reclassification(repo: Repo) -> bool:
     return True
 
 
-async def run_worker(batch_size: int = 50, pace: float = 1.5, limit: int = 0):
+async def run_worker(batch_size: int = 50, pace: float = 1.5, limit: int = 0, provider: str = "groq"):
     init_db()
     ckpt = load_checkpoint()
-    archivist = await get_archivist("nim")
+    archivist = await get_archivist(provider)
 
     try:
         # Get repos that need classification
@@ -156,7 +156,8 @@ if __name__ == "__main__":
     parser.add_argument("--batch", type=int, default=50, help="Checkpoint every N repos")
     parser.add_argument("--pace", type=float, default=1.5, help="Seconds between requests")
     parser.add_argument("--limit", type=int, default=0, help="Max repos to classify (0=all)")
+    parser.add_argument("--provider", type=str, default="groq", choices=["groq", "nim", "gemini"], help="LLM provider")
     args = parser.parse_args()
 
     logger.add(LOG_PATH, rotation="10 MB", level="INFO")
-    asyncio.run(run_worker(batch_size=args.batch, pace=args.pace, limit=args.limit))
+    asyncio.run(run_worker(batch_size=args.batch, pace=args.pace, limit=args.limit, provider=args.provider))

@@ -20,6 +20,7 @@ class RepoStatus(str, Enum):
     MAINTAINED = "MAINTAINED"
     ABANDONED = "ABANDONED"
     DEAD = "DEAD"
+    GENERATED = "GENERATED"
 
 
 class Base(DeclarativeBase):
@@ -43,6 +44,7 @@ class Repo(Base):
     default_branch: Mapped[str | None] = mapped_column(String(100), nullable=True)
     archived: Mapped[bool] = mapped_column(default=False, index=True)
     readme: Mapped[str | None] = mapped_column(Text, nullable=True)
+    file_tree: Mapped[str | None] = mapped_column(Text, nullable=True)  # top-level entries
     deps: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON
     embedding_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     domain_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("domains.id"), nullable=True, index=True)
