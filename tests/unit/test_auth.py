@@ -158,7 +158,13 @@ def test_logout_clears_the_session(app):
 
 def test_tampered_session_cookie_is_ignored(app):
     c = sign_in(app)
-    c.cookies.set("necro_session", c.cookies.get("necro_session")[:-2] + "xx")
+    good = c.cookies.get("necro_session")
+    # Replace the cookie rather than add a second one beside it (some HTTP
+    # client versions keep both and send the untouched one first), and change
+    # enough of the signature that it cannot match by accident.
+    bad = good[:-8] + ("A" * 8 if not good.endswith("A" * 8) else "B" * 8)
+    c.cookies.clear()
+    c.cookies.set("necro_session", bad)
     assert c.get("/api/me").json()["signed_in"] is False
 
 
