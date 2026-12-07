@@ -70,7 +70,11 @@ class Settings(BaseSettings):
 
     # Static site export
     frontend_dir: Path = Path("./FRONTEND")
-    site_url: str = "https://sidsvictus.github.io/Necromancer/"
+    site_url: str = "https://necromancer.surge.sh/"
+    # Verdicts the site may not show, by the start of `classified_by`, comma separated. NVIDIA's hosted
+    # endpoints ("nim:") are a trial for testing only: their answers may not be used in production or
+    # handed on, so a repo they judged is exported as not judged yet. Blank = show every verdict.
+    public_hidden_judges: str = "nim:"
 
     # API server
     api_host: str = "127.0.0.1"
