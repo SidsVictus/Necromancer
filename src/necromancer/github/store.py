@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 from necromancer.db.models import Repo, RepoStatus
 from necromancer.utils.deps import parse_dependencies
+from necromancer.utils.repo_kind import too_little_to_judge
 
 
 def utcnow() -> datetime:
@@ -95,6 +96,27 @@ def apply_fetched(repo: Repo, data: dict, now: datetime | None = None) -> None:
         repo.deps = json.dumps(deps)
 
     repo.evidence_fetched_at = now
+    requeue_if_now_readable(repo)
+
+
+def requeue_if_now_readable(repo: Repo) -> bool:
+    """Put a "too little to judge" repo back in the queue once more is written down (decision 26).
+
+    The row goes back to never judged (attempts reset too), so the next classify
+    run reads it like a new repo. Returns True when it did.
+    """
+    status = getattr(repo.status, "value", repo.status)
+    if status != RepoStatus.NOTHING_TO_READ.value or too_little_to_judge(repo) is not None:
+        return False
+    repo.status = RepoStatus.UNKNOWN.value
+    repo.classified_by = None
+    repo.reason = None
+    repo.confidence = None
+    repo.prompt_version = None
+    repo.analyzed_at = None
+    repo.classify_attempts = 0
+    repo.last_error = None
+    return True
 
 
 def new_repo(data: dict, *, stratum: str | None, source: str = "sampler", now: datetime | None = None) -> Repo:

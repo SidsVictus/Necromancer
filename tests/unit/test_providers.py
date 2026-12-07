@@ -102,6 +102,13 @@ def test_config_key_env_and_keyless_local_server():
     assert local.problems() == []
 
 
+def test_local_preset_needs_only_a_model():
+    local = load_provider_config("local", Env({}), model="nemotron-bolt")
+    assert local.problems() == []
+    assert local.base_url == "http://127.0.0.1:8080/v1"
+    assert not local.needs_key and local.rpm is None and local.timeout == 300.0
+
+
 def test_config_old_single_provider_settings_still_work():
     cfg = load_provider_config("nim", Env({"ARCHIVIST_PROVIDER": "nim", "ARCHIVIST_MODEL": "a/b"}))
     assert cfg.model == "a/b" and cfg.model_source == "ARCHIVIST_MODEL"

@@ -131,7 +131,7 @@
     raised: function (n) { return n + ' raised.'; },
     raisedRest: 'Each one gets a second look before it joins the pool.',
     raisedSmall: 'This is a preview, so they were only saved in this browser',
-    medalLink: function (name) { return 'New medal: ' + name + ' — it is below, doing nothing'; },
+    medalLink: function (name) { return 'New medal: ' + name + '. It is below, doing nothing'; },
     medalNew: function (names) {
       return names.length === 1
         ? 'New medal: ' + names[0] + '. It does nothing, as promised.'
@@ -140,7 +140,7 @@
     progZero: 'Nothing raised yet. One gets you <b>First Shovel</b>.',
     prog: function (n, m, next) { return 'You have raised <b>' + fmt.num(n) + '</b>. ' + fmt.num(m) + ' more to ' + next + '.'; },
     progMax: function (n) { return 'You have raised <b>' + fmt.num(n) + '</b>. There are no more medals, which has never stopped anyone.'; },
-    medalNote: 'Kept in this browser for now — accounts come later'
+    medalNote: 'Kept in this browser for now, until accounts arrive'
   };
 
   var LIVE = {
@@ -157,12 +157,12 @@
     poolDiff: function (l) { return 'We had it down as ' + l + '. One of you is wrong, and we would like to know which.'; },
     poolNone: 'Nobody has said what state this one is in yet. You got there first.',
     left: function (n, of) { return n + ' of ' + of + ' left today'; },
-    cartLeft: function (n) { return n > 0 ? n + ' left today' : 'None left today — more tomorrow'; },
-    overLeft: function (n) { return 'Only ' + n + ' left today — the rest wait on the cart'; },
+    cartLeft: function (n) { return n > 0 ? n + ' left today' : 'None left today, more tomorrow'; },
+    overLeft: function (n) { return 'Only ' + n + ' left today, so the rest wait on the cart'; },
     cartSignIn: 'Sign in to fill it',
     raising: 'Raising',
     raisedRest: 'Each one waits for somebody else to agree before it counts.',
-    raisedLeft: function (n) { return n > 0 ? n + ' left today — they are in your pile below' : 'That was today’s last — they are in your pile below'; },
+    raisedLeft: function (n) { return n > 0 ? n + ' left today. They are in your pile below' : 'That was today’s last. They are in your pile below'; },
     notRaised: 'Not raised',
     keptOn: function (n) { return n === 1 ? 'One stays on the cart to try again later' : n + ' stay on the cart to try again later'; },
     signInCart: 'Sign in first. The cart will wait.',
@@ -704,8 +704,8 @@
   function sheetHTML(rec, nameId) {
     var waiting = rec.state === 'loading';
     var later = rec.state === 'offline';
-    var pending = waiting ? '<span class="fact__val--wait">…</span>' : later ? '<span class="fact__val--faint">—</span>' : null;
-    var dash = '<span class="fact__val--faint">—</span>';
+    var pending = waiting ? '<span class="fact__val--wait">…</span>' : later ? '<span class="fact__val--faint">-</span>' : null;
+    var dash = '<span class="fact__val--faint">-</span>';
 
     var stars = pending || (rec.stars == null ? dash : '<span' + (rec.state === 'blocked' ? ' class="fact__val--ember"' : '') + '>' + fmt.num(rec.stars) + '</span>');
     var lang = pending || (rec.language
@@ -739,7 +739,7 @@
           (rec.state === 'found' || rec.state === 'loading' ? '<div class="specimen__readme" data-readme></div>' : '') +
         '</div>' +
         (later ? '' : '<dl class="specimen__facts">' +
-          fact('Stars', stars, '', 'Shown for the record — stars do not count here either') +
+          fact('Stars', stars, '', 'Shown for the record, since stars do not count here either') +
           fact('Language', lang) +
           fact('Born', born) +
           fact('Last updated', touched) +

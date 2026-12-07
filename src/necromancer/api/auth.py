@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hmac
 import secrets
+from datetime import datetime
 from urllib.parse import urlsplit
 
 from fastapi import Request, Response
@@ -129,12 +130,22 @@ async def contributions_on(request: Request) -> None:
 def load_user(request: Request, session: Session, ctx: AppContext, *, required: bool = True) -> User | None:
     data = read_session(request, ctx)
     user = session.get(User, int(data["u"])) if data else None
+    if user is not None and user.created_at is not None:
+        # A session older than the account belongs to an account that was
+        # deleted and has since come back on the same row: it stays dead.
+        started = (user.created_at - datetime(1970, 1, 1)).total_seconds()
+        if float(data["t"]) < started - 1:
+            user = None
     if user is None or user.github_id != data["g"]:
         if required:
             raise ApiError(401, "not_signed_in", "Sign in with GitHub first.")
         return None
     if user.is_banned:
         raise ApiError(403, "banned", "This account is not allowed to contribute.")
+    if user.is_maintainer and not ctx.dev_login_enabled and user.login.lower() not in ctx.maintainer_logins:
+        # Taken off NECRO_MAINTAINERS: the rights go with the name, at once.
+        # (With dev login on, a maintainer can be made by hand, so the list is not the only source.)
+        user.is_maintainer = False
     now = ctx.clock()
     if user.last_seen_at is None or (now - user.last_seen_at).total_seconds() > 3600:
         user.last_seen_at = now

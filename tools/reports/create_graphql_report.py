@@ -1,4 +1,4 @@
-"""Generate GraphQL Efficiency Report — final version."""
+"""Generate GraphQL Efficiency Report: final version."""
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -59,7 +59,7 @@ def create_chart():
         ax.text(x, -0.4, stage, ha='center', va='top',
                 fontsize=11, color=stage_colors[i], fontweight='bold', fontfamily='monospace')
 
-    # Single merged callout — blue border, human-readable
+    # Single merged callout: blue border, human-readable
     props = dict(boxstyle='round,pad=0.5', facecolor='#161b22', edgecolor='#58a6ff', linewidth=2)
     ax.text(5, 1.15,
             '  Verified: 1 point per GraphQL query  →  5,000 repos/hr  →  8.3 days for 1M repos  ',
@@ -67,8 +67,8 @@ def create_chart():
             fontfamily='monospace', fontweight='bold', bbox=props)
 
     legend_items = [
-        mpatches.Patch(color='#58a6ff', label='REST — GitHub Search API'),
-        mpatches.Patch(color='#f0883e', label='GraphQL — GitHub Data API'),
+        mpatches.Patch(color='#58a6ff', label='REST, GitHub Search API'),
+        mpatches.Patch(color='#f0883e', label='GraphQL, GitHub Data API'),
         mpatches.Patch(color='#3fb950', label='Heuristic Filter (free)'),
         mpatches.Patch(color='#a371f7', label='LLM Classification'),
     ]
@@ -83,7 +83,7 @@ def create_chart():
     for y in [0, 0.25, 0.5, 0.75, 1.0]:
         ax.axhline(y=y, color='#21262d', linewidth=0.5, linestyle='--', alpha=0.5)
 
-    ax.text(5, 1.32, 'Necromancer Pipeline — REST + GraphQL Efficiency',
+    ax.text(5, 1.32, 'Necromancer Pipeline, REST + GraphQL Efficiency',
             ha='center', va='center', fontsize=14, color='#f0f6fc',
             fontweight='bold', fontfamily='monospace')
 
@@ -122,12 +122,12 @@ def create_doc():
     )
     doc.add_paragraph(
         'REST (GitHub Search API) discovers repos by language, stars, topics. '
-        'It returns metadata — description, stars, language, topics, pushed_at, archived — for free '
+        'It returns metadata: description, stars, language, topics, pushed_at, archived, for free '
         'in the search response. We get 100 repos per page, and scanning 1M candidates takes about 10,000 REST calls.',
         style='List Bullet'
     )
     doc.add_paragraph(
-        'GraphQL (GitHub Data API) fetches the full details — README, dependency files, open issues — '
+        'GraphQL (GitHub Data API) fetches the full details, README, dependency files, open issues, '
         'but only for repos that survive Tier 1 filtering. At 1 point per query instead of 4 REST calls, '
         'it\'s where the real efficiency gain lives.',
         style='List Bullet'
@@ -215,7 +215,7 @@ def create_doc():
         ('Repos per hour', '1,250', '5,000'),
         ('Hours for 1M repos', '800', '200'),
         ('Days for 1M repos', '33.3', '8.3'),
-        ('With heuristic filter', '—', 'To be measured'),
+        ('With heuristic filter', '-', 'To be measured'),
     ]
 
     for row_idx, (metric, rest, gql) in enumerate(math_data, 1):
@@ -227,7 +227,7 @@ def create_doc():
 
     doc.add_heading('Query Optimization', level=2)
     doc.add_paragraph(
-        'The original query requested all 8 dependency file types plus topics and full issue labels — '
+        'The original query requested all 8 dependency file types plus topics and full issue labels, '
         'estimated at 35-40 points per query. Actual measurements showed this was wrong. '
         'GitHub charges a flat 1 point for small queries.'
     )
@@ -238,7 +238,7 @@ def create_doc():
     )
 
     optimizations = [
-        'Topics removed — already available from Tier 1 search metadata (free)',
+        'Topics removed: already available from Tier 1 search metadata (free)',
         'Issues reduced from first:15 with labels to first:3 without labels',
         'Dependency files are language-conditional (Python: requirements.txt + pyproject.toml, '
         'JavaScript: package.json, Go: go.mod, etc.)',
@@ -252,7 +252,7 @@ def create_doc():
     doc.add_heading('Tier 1 Heuristic Filter (on REST search metadata)', level=2)
     doc.add_paragraph(
         'Runs on the GitHub Search API response before any GraphQL call. '
-        'Only hard rejects based on repo state — no star counts, no content filtering, '
+        'Only hard rejects based on repo state: no star counts, no content filtering, '
         'no educational material filtering. The LLM decides what\'s useful.'
     )
 
@@ -269,7 +269,7 @@ def create_doc():
                 run.bold = True
 
     t1_data = [
-        ('isArchived == true', 'GitHub says it\'s archived — maintainer intentionally shelved it'),
+        ('isArchived == true', 'GitHub says it\'s archived, maintainer intentionally shelved it'),
         ('isFork == true', 'Duplicate, not the original'),
         ('Description says "deprecated"', 'Explicitly says it\'s done'),
         ('Description says "no longer maintained"', 'Maintainer said so'),
@@ -285,7 +285,7 @@ def create_doc():
     doc.add_heading('Tier 2 Heuristic Filter (on GraphQL response)', level=2)
     doc.add_paragraph(
         'Runs on the GraphQL response, after fetch, on survivors only. '
-        'Combines hard rejects with soft signals — 3 or more soft signals across both tiers means rejection.'
+        'Combines hard rejects with soft signals: 3 or more soft signals across both tiers means rejection.'
     )
 
     t2_table = doc.add_table(rows=6, cols=3)
@@ -321,7 +321,7 @@ def create_doc():
         'across both tiers is rejected. Under 3 soft signals passes to the LLM for final judgment.'
     )
     doc.add_paragraph(
-        'Survival rates through each tier are not predicted — they will be measured on a sample '
+        'Survival rates through each tier are not predicted, they will be measured on a sample '
         'of 200+ repos and reported honestly.'
     )
 
@@ -329,7 +329,7 @@ def create_doc():
 
     doc.add_heading('Conclusion', level=2)
     doc.add_paragraph(
-        'At 1 point per GraphQL query, we can fetch 5,000 repos per hour — 4x the throughput '
+        'At 1 point per GraphQL query, we can fetch 5,000 repos per hour, 4x the throughput '
         'of the old 4-REST-call approach. Combined with the two-tier heuristic filter that eliminates '
         'repos based on their state before any GraphQL call, the pipeline avoids wasting fetches '
         'on repos that are obviously dead.'

@@ -32,7 +32,7 @@ from loguru import logger
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from necromancer.agents.archivist import PROMPT_VERSION, Archivist, ArchivistResult
+from necromancer.agents.archivist import PROMPT_VERSION, Archivist, ArchivistResult, nothing_to_read_result
 from necromancer.agents.providers import (
     ProviderConfigError,
     build_chain,
@@ -42,8 +42,8 @@ from necromancer.db.models import ELIGIBLE_STATUSES, INELIGIBLE_STATUSES, Repo, 
 from necromancer.utils.heuristic_filter import heuristic_classify, should_skip_llm
 
 ORDERS = ("id", "oldest-push", "newest-push", "random")
-_STATUS_ORDER = ("MAINTAINED", "COMPLETE", "ABANDONED", "DEAD", "GENERATED")
-_SHORT = {"MAINTAINED": "M", "COMPLETE": "C", "ABANDONED": "A", "DEAD": "D", "GENERATED": "G"}
+_STATUS_ORDER = ("MAINTAINED", "COMPLETE", "ABANDONED", "DEAD", "GENERATED", "NOTHING_TO_READ")
+_SHORT = {"MAINTAINED": "M", "COMPLETE": "C", "ABANDONED": "A", "DEAD": "D", "GENERATED": "G", "NOTHING_TO_READ": "N"}
 
 
 @dataclass
@@ -213,7 +213,8 @@ class Tally:
         lines = [
             f"Rows finished: {self.done} of {self.total}",
             "  " + ", ".join(f"{s} {self.statuses[s]}" for s in _STATUS_ORDER),
-            f"  eligible {self.eligible}, ineligible {self.ineligible}, failed {self.failed} "
+            f"  eligible {self.eligible}, ineligible {self.ineligible}, "
+            f"too little to judge {self.statuses[RepoStatus.NOTHING_TO_READ.value]}, failed {self.failed} "
             f"(failed rows keep their old status and can be retried with --retry-failed)",
         ]
         if self.by_source:
@@ -313,9 +314,13 @@ def dry_run(opts: ClassifyOptions, session_factory: Callable[[], Session],
         if repo is None:
             continue
         h = heuristic_classify(repo)
+        thin = None if should_skip_llm(h) else nothing_to_read_result(repo, h)
         if should_skip_llm(h):
             heuristic[h.status.value] += 1
             line = f"heuristic {h.status.value} ({'; '.join(h.reasons)[:70]}), no LLM call"
+        elif thin is not None:
+            heuristic[thin.status.value] += 1
+            line = "too little written down to judge, no LLM call"
         else:
             prompt = archivist._format_prompt(repo)
             tokens = len(prompt) // 4
@@ -331,7 +336,7 @@ def dry_run(opts: ClassifyOptions, session_factory: Callable[[], Session],
         out(f"  ... and {len(ids) - shown} more")
     out(f"LLM calls needed: {llm_rows} (prompts about {est_tokens:,} tokens in total, before answers)")
     if heuristic:
-        out("Settled by the heuristic without a call: " + ", ".join(f"{k} {v}" for k, v in heuristic.items()))
+        out("Settled by a rule without a call: " + ", ".join(f"{k} {v}" for k, v in heuristic.items()))
     if first_prompt:
         out("")
         out(f"Full prompt for {first_prompt[0]}:")

@@ -1465,7 +1465,7 @@ L 689.700173 198.081869
 " style="fill: none; stroke: #58a6ff; stroke-width: 2; stroke-linecap: round"/>
    </g>
    <g id="text_13">
-    <!-- Necromancer Pipeline — Repo Discovery → Classification → Serving -->
+    <!-- Necromancer Pipeline: Repo Discovery → Classification → Serving -->
     <g style="fill: #f0f6fc" transform="translate(302.69 33.693597) scale(0.14 -0.14)">
      <defs>
       <path id="DejaVuSansMono-Bold-719" d="M 0 2156 

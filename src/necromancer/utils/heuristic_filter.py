@@ -56,7 +56,7 @@ DEPRECATION_PATTERNS: list[re.Pattern] = [
     # A line that is only the notice: "# DEPRECATED", "**Unmaintained**", "> ⚠️ No longer maintained".
     re.compile(r"^[\W_]*(?:deprecated|unmaintained|no longer maintained|not maintained)[\W_]*$", re.MULTILINE),
     # A line that opens with the notice: "Superseded by new-lib.", "DEPRECATED: use x".
-    re.compile(r"^[\W_]*(?:superseded by|deprecated:|deprecated -|deprecated –|deprecated —)", re.MULTILINE),
+    re.compile(r"^[\W_]*(?:superseded by|deprecated:|deprecated -|deprecated \u2013|deprecated \u2014)", re.MULTILINE),
     # A tag on a heading, or opening or closing a line: "# foo (deprecated)",
     # "[UNMAINTAINED] foo". Mid-sentence tags ("legacy (deprecated) and csi
     # versions") describe a part of the project, not the project.

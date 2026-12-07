@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     recycle_after_days: int = 180
     feed_per_domain_limit: int = 50
 
-    # Embedding — PERMANENT: local sentence-transformers
+    # Embedding. PERMANENT: local sentence-transformers
     # Rationale: NVIDIA NIM embedding endpoint returns 404 (broken server-side).
     # Local all-MiniLM-L6-v2 is zero-cost, zero-rate-limit, and 384-dim is
     # sufficient for repo-level semantic search. If NIM is fixed later, add a
@@ -84,6 +84,7 @@ class Settings(BaseSettings):
     github_oauth_client_id: str = ""
     github_oauth_client_secret: str = ""
     session_secret: str = ""
+    account_link_secret: str = ""        # recognises a deleted account that returns; blank = session_secret
     session_days: int = 30
     dev_login: bool = False              # local testing only: sign in without GitHub
 

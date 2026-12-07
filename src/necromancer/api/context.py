@@ -52,13 +52,26 @@ class AppContext:
 
     @property
     def dev_login_enabled(self) -> bool:
+        # ENV has to say "development" in so many words. The setting's default
+        # is also "development", so a server where nobody set ENV would
+        # otherwise hand out made-up accounts (maintainers included) to anyone
+        # who found DEV_LOGIN left on. Unset counts as production.
         s = self.settings
-        return bool(s.dev_login) and s.env == "development"
+        stated = "env" in getattr(s, "model_fields_set", ())
+        return bool(s.dev_login) and stated and s.env == "development"
 
     @property
     def contributions_enabled(self) -> bool:
         # Like Settings.contributions_enabled, but dev login only counts in development.
         return bool(self.settings.session_secret) and (self.oauth_configured or self.dev_login_enabled)
+
+    @property
+    def account_link_key(self) -> str:
+        """Keys the marker a deleted account leaves behind (contrib.service.tombstone_id).
+        ``ACCOUNT_LINK_SECRET`` when set, so the session secret can be changed
+        without forgetting who came back; otherwise the session secret."""
+        s = self.settings
+        return str(getattr(s, "account_link_secret", "") or s.session_secret or "")
 
     @property
     def base_url(self) -> str:

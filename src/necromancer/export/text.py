@@ -28,6 +28,43 @@ _QUOTE = re.compile(r"^\s*(>\s?)+")
 _SPACES = re.compile(r"\s+")
 
 
+# Figure dash, en dash, em dash, horizontal bar. Written as escapes on purpose:
+# the project keeps these characters out of its own files and its own pages.
+_DASH_CHARS = "\u2012\u2013\u2014\u2015"
+_ANY_DASH = re.compile(f"[{_DASH_CHARS}]")
+_DASH_IN_RANGE = re.compile(rf"(?<=\d)\s*[{_DASH_CHARS}]\s*(?=\d)")
+_DASH_IN_WORD = re.compile(rf"(?<=\w)[\u2012\u2013](?=\w)")
+_DASH_BREAK = re.compile(rf"\s*[{_DASH_CHARS}]+\s*")
+
+
+def no_dashes(text: str) -> str:
+    """The same text without em or en dashes.
+
+    A dash between digits or inside a word becomes a hyphen ("2019-2021",
+    "client-server"). A dash used as a break in a sentence becomes a comma.
+    """
+    if not text or not _ANY_DASH.search(text):
+        return text
+    t = _DASH_IN_RANGE.sub("-", text)
+    t = _DASH_IN_WORD.sub("-", t)
+    t = _DASH_BREAK.sub(", ", t)
+    t = re.sub(r"([(\[]),\s*", r"\1", t)              # "(, x"   -> "(x"
+    t = re.sub(r"([,;:.!?])\s*,\s+", r"\1 ", t)        # "a:, b"  -> "a: b"
+    t = re.sub(r",\s*([.;:!?)\]])", r"\1", t)          # "a, ."   -> "a."
+    return t.strip(", ")
+
+
+def scrub_dashes(obj):
+    """no_dashes over every string value in a nested dict or list. Keys are left alone."""
+    if isinstance(obj, str):
+        return no_dashes(obj)
+    if isinstance(obj, dict):
+        return {k: scrub_dashes(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [scrub_dashes(v) for v in obj]
+    return obj
+
+
 def strip_emoji(text: str) -> str:
     """Drop emoji and pictographs (symbol-other code points, joiners, variation selectors)."""
     out = []
@@ -161,8 +198,8 @@ def plain_sentence(text: str | None, name: str | None = None, limit: int = 200) 
     t = strip_inline(text)
     if name:
         # "fastgrab - a fast screenshot tool" -> "a fast screenshot tool"
-        t = re.sub(r"^" + re.escape(name) + r"\s*(:|-|–|—|\|)\s+", "", t, flags=re.I)
-    t = t.strip(" -–—|:;,")
+        t = re.sub(r"^" + re.escape(name) + r"\s*(:|-|\u2013|\u2014|\|)\s+", "", t, flags=re.I)
+    t = t.strip(" -\u2013\u2014|:;,")
     if not t:
         return ""
     t = first_sentence(t)

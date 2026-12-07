@@ -105,7 +105,7 @@ def test_is_prose_rejects_commands_and_fragments():
 
 
 def test_clean_inline_strips_markup_and_emoji():
-    assert clean_inline("🚀 **Fast** `json` parser — see https://example.com :tada:") == "Fast json parser — see"
+    assert clean_inline("🚀 **Fast** `json` parser \u2014 see https://example.com :tada:") == "Fast json parser \u2014 see"
 
 
 def test_humanize_name():

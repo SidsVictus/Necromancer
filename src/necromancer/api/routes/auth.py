@@ -47,7 +47,7 @@ def _store_user(ctx: AppContext, profile: dict) -> SimpleNamespace:
         user = upsert_github_user(
             s, github_id=profile["github_id"], login=profile["login"], avatar_url=profile["avatar_url"],
             github_created_at=parse_github_time(profile["created_at"]), now=ctx.clock(),
-            maintainer_logins=ctx.maintainer_logins,
+            maintainer_logins=ctx.maintainer_logins, tombstone_key=ctx.account_link_key,
         )
         return SimpleNamespace(id=user.id, github_id=user.github_id, banned=bool(user.is_banned))
 
@@ -101,6 +101,7 @@ def dev_router() -> APIRouter:
                 user = upsert_github_user(
                     s, github_id=fake_id, login=body.login, avatar_url=None,
                     github_created_at=ctx.clock() - timedelta(days=body.account_age_days), now=ctx.clock(),
+                    tombstone_key=ctx.account_link_key,
                 )
                 if body.maintainer:
                     user.is_maintainer = True

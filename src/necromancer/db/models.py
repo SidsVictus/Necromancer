@@ -32,10 +32,16 @@ class RepoStatus(str, Enum):
     ABANDONED = "ABANDONED"
     DEAD = "DEAD"
     GENERATED = "GENERATED"
+    #: Too little written down to judge (decision 26): a README we read and found
+    #: nearly empty, no real description, no topics. Not a verdict on the project,
+    #: so no model gives it and nobody is asked to settle it. Hidden, and put back
+    #: in the queue when a later fetch finds more written (github/store.py).
+    NOTHING_TO_READ = "NOTHING_TO_READ"
 
 
 #: Statuses that may be shown to people. Everything else stays in the ground.
 ELIGIBLE_STATUSES = (RepoStatus.COMPLETE, RepoStatus.MAINTAINED)
+#: Verdicts a model may give against showing a repo. NOTHING_TO_READ is not one.
 INELIGIBLE_STATUSES = (RepoStatus.ABANDONED, RepoStatus.DEAD, RepoStatus.GENERATED)
 
 

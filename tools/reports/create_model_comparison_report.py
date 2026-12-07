@@ -145,7 +145,7 @@ def create_doc():
     doc = Document()
 
     # Title
-    title = doc.add_heading('Model Comparison Report — Archivist Classification', level=0)
+    title = doc.add_heading('Model Comparison Report: Archivist Classification', level=0)
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
     doc.add_paragraph('')
 
@@ -365,11 +365,11 @@ def create_doc():
     run = p.add_run(
         'Groq gpt-oss-120b leads on Binary F1 (82.0% vs 78.0%) and 4-way F1 (48.8% vs 40.3%), '
         'and is 2.7x faster (2.6s/repo vs 7.0s/repo). NIM Nemotron 3 Super has higher Binary Accuracy (88.9% vs 88.2%) '
-        'and 4-Way Accuracy (72.2% vs 67.6%), but its Binary F1 is lower — it over-predicts ELIGIBLE, '
+        'and 4-Way Accuracy (72.2% vs 67.6%), but its Binary F1 is lower, it over-predicts ELIGIBLE, '
         'missing INELIGIBLE cases. CRITICAL: NIM has 0% COMPLETE recall on full test (all 7 COMPLETE repos called MAINTAINED), '
         'a regression vs earlier small-sample tests. '
         'For production: Groq as primary (higher F1, faster, batch support). '
-        'Gemini 3.6 Flash is unreliable (constant 429/503 at volume) — not recommended until quota improves.'
+        'Gemini 3.6 Flash is unreliable (constant 429/503 at volume), not recommended until quota improves.'
     )
     run.font.size = Pt(11)
 

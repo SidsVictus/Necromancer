@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Pipeline Flow Visualization — matplotlib + networkx
+Pipeline Flow Visualization: matplotlib + networkx
 Generates: pipeline_flow.png, pipeline_flow.svg
 """
 import matplotlib
@@ -102,7 +102,7 @@ for start, end, label, color in group_labels:
                 arrowprops=dict(arrowstyle='-[, widthB=2.0, lengthB=0.3', color=color, lw=2))
 
 # Title
-ax.text(8.75, 2.0, 'Necromancer Pipeline — Repo Discovery → Classification → Serving',
+ax.text(8.75, 2.0, 'Necromancer Pipeline, Repo Discovery → Classification → Serving',
         ha='center', va='center', fontsize=14, color='#f0f6fc', fontweight='bold', fontfamily='monospace')
 
 # Legend

@@ -16,7 +16,10 @@ TOKEN_URL = "https://github.com/login/oauth/access_token"
 HEADERS = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
            "User-Agent": "necromancer-api"}
 LOOKUP_TTL = 600
-LOOKUP_CACHE_MAX = 2000
+LOOKUP_CACHE_MAX = 500
+#: How much of a README a lookup keeps (in the cache, and in the pool row a
+#: new project gets). A README can be megabytes; the page shows the first 2,000 characters.
+LOOKUP_README_MAX = 20_000
 
 
 # ---------------------------------------------------------------------------
@@ -108,7 +111,8 @@ async def fetch_repo(ctx: AppContext, owner: str, name: str) -> dict:
             _remember(ctx, key, "missing", now)
             raise ApiError(404, "not_found", "GitHub has never heard of that one. Check the spelling.")
         try:
-            meta["_readme"] = await client.get_readme(meta["owner"]["login"], meta["name"]) or ""
+            readme = await client.get_readme(meta["owner"]["login"], meta["name"]) or ""
+            meta["_readme"] = readme[:LOOKUP_README_MAX]
         except (httpx.HTTPStatusError, KeyError, TypeError):
             meta["_readme"] = ""
     except (RateLimitError, TokenRejectedError):
@@ -127,10 +131,12 @@ async def fetch_repo(ctx: AppContext, owner: str, name: str) -> dict:
 
 def _remember(ctx: AppContext, key: str, value, now: float) -> None:
     with ctx.lock:
-        if len(ctx.lookup_cache) >= LOOKUP_CACHE_MAX:
-            for k, (exp, _) in list(ctx.lookup_cache.items()):
-                if exp <= now:
-                    del ctx.lookup_cache[k]
-            while len(ctx.lookup_cache) >= LOOKUP_CACHE_MAX:
-                ctx.lookup_cache.pop(next(iter(ctx.lookup_cache)))
+        # Expired entries go every time, not only when the cache is full: they
+        # would otherwise sit in memory, READMEs and all, until 'full' came.
+        for k, (exp, _) in list(ctx.lookup_cache.items()):
+            if exp <= now:
+                del ctx.lookup_cache[k]
+        ctx.lookup_cache.pop(key, None)
+        while len(ctx.lookup_cache) >= LOOKUP_CACHE_MAX:
+            ctx.lookup_cache.pop(next(iter(ctx.lookup_cache)))  # the oldest still there
         ctx.lookup_cache[key] = (now + LOOKUP_TTL, value)

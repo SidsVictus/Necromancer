@@ -141,21 +141,20 @@
   color: var(--bone);
   text-wrap: balance;
 }
+/* Set in the quote's own typeface: the small-caps face has no lower-case letters. */
 .descent__quote-by {
-  font-family: var(--font-caps);
-  font-size: var(--step--2);
-  letter-spacing: var(--track-caps);
-  text-transform: uppercase;
-  color: var(--leaf);
+  width: 100%;
+  margin-top: var(--space-6);
+  padding-right: clamp(12px, 9%, 64px);
+  text-align: right;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(1.15rem, 1rem + .55vw, 1.45rem);
+  letter-spacing: .01em;
+  color: var(--bone);
 }
-.descent__quote-rule {
-  display: block;
-  width: 1px;
-  height: clamp(36px, 6vh, 56px);
-  margin: var(--space-5) auto;
-  background: linear-gradient(to bottom, transparent, var(--leaf) 30%, var(--leaf) 70%, transparent);
-  opacity: .7;
-}
+/* The green rule between the quote and its author is switched off. */
+.descent__quote-rule { display: none; }
 
 /* ---------- Static layout (default) ---------- */
 

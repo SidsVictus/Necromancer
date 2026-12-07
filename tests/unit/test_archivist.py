@@ -170,11 +170,72 @@ def test_prompt_carries_all_the_evidence():
 def test_prompt_rules_and_answer_shape():
     prompt = Archivist(FakeProvider())._format_prompt(bare_repo(), now=NOW)
     assert "Age is evidence, never a verdict" in prompt
-    for key in ('"verdict"', '"status"', '"confidence"', '"reason"', '"summary"', '"category"', '"audience"'):
+    for key in ('"what"', '"kind"', '"verdict"', '"status"', '"confidence"', '"reason"', '"summary"', '"category"', '"audience"'):
         assert key in prompt
     assert "MAINTAINED|COMPLETE|ABANDONED|DEAD|GENERATED" in prompt
-    assert PROMPT_VERSION == "v2"
+    assert PROMPT_VERSION == "v3"
     assert "README>>>" in ARCHIVIST_PROMPT
+
+
+def test_prompt_asks_what_it_is_before_whether_it_is_alive():
+    # v2 judged bot-refreshed lists "maintained" because they had been pushed recently.
+    assert ARCHIVIST_PROMPT.index("Step 1. What is in the repository?") < ARCHIVIST_PROMPT.index("MAINTAINED  ELIGIBLE")
+    assert "Never give a recent push as the reason for MAINTAINED" in ARCHIVIST_PROMPT
+    # The model says what the repo is and why before it commits to a status.
+    shape = ARCHIVIST_PROMPT[ARCHIVIST_PROMPT.index('{{"what"'):]
+    assert (shape.index('"what"') < shape.index('"kind"') < shape.index('"reason"') < shape.index('"status"')
+            < shape.index('"verdict"'))
+    assert "Only a project can be ELIGIBLE" in ARCHIVIST_PROMPT
+
+
+def test_prompt_statuses_match_the_five_the_benchmark_is_labelled_with():
+    for status in ("MAINTAINED  ELIGIBLE", "COMPLETE    ELIGIBLE", "ABANDONED   INELIGIBLE", "DEAD        INELIGIBLE",
+                   "GENERATED   INELIGIBLE"):
+        assert status in ARCHIVIST_PROMPT
+
+
+def test_prompt_has_no_long_dashes():
+    assert not any(ch in ARCHIVIST_PROMPT for ch in "\u2012\u2013\u2014\u2015")
+
+
+def test_prompt_passes_on_what_the_keyword_rules_found():
+    feed = bare_repo(full_name="a/v2ray-configs", description="Free V2ray Configs, Updating Every 15 minutes.")
+    prompt = Archivist(FakeProvider())._format_prompt(feed, now=NOW)
+    assert "Automatic check: this looks like a list that a script refreshes on a schedule, not software" in prompt
+    assert "Updating Every" in prompt
+    tool = bare_repo(full_name="a/tool", description="Converts CSV to JSON", topics='["cli"]', readme="# Tool")
+    assert "Automatic check: nothing unusual found" in Archivist(FakeProvider())._format_prompt(tool, now=NOW)
+    assert "sometimes wrong" in ARCHIVIST_PROMPT
+
+
+@pytest.mark.parametrize("kind", ["script_output", "catalogue", "personal_or_site", "nothing", "Script Output",
+                                  "PERSONAL-OR-SITE"])
+def test_parse_a_kind_that_is_not_a_project_cannot_be_eligible(kind):
+    got, problem, _ = parse_answer({"kind": kind, "status": "MAINTAINED", "verdict": "ELIGIBLE"})
+    assert got == RepoStatus.UNKNOWN
+    assert problem.startswith("contradictory answer: kind ")
+    assert "MAINTAINED" in problem
+
+
+@pytest.mark.parametrize("data, expected", [
+    ({"kind": "project", "status": "MAINTAINED", "verdict": "ELIGIBLE"}, RepoStatus.MAINTAINED),
+    ({"kind": "project", "status": "DEAD", "verdict": "INELIGIBLE"}, RepoStatus.DEAD),
+    ({"kind": "script_output", "status": "GENERATED", "verdict": "INELIGIBLE"}, RepoStatus.GENERATED),
+    ({"kind": "nothing", "status": "DEAD", "verdict": "INELIGIBLE"}, RepoStatus.DEAD),
+    # A kind the prompt never offered is not held against the answer, and neither is a missing one.
+    ({"kind": "library", "status": "COMPLETE", "verdict": "ELIGIBLE"}, RepoStatus.COMPLETE),
+    ({"kind": None, "status": "COMPLETE", "verdict": "ELIGIBLE"}, RepoStatus.COMPLETE),
+    ({"status": "COMPLETE", "verdict": "ELIGIBLE"}, RepoStatus.COMPLETE),
+])
+def test_parse_kind_agrees_or_is_absent(data, expected):
+    assert parse_answer(data)[:2] == (expected, None)
+
+
+def test_parse_ignores_the_working_out_key():
+    got, problem, fields = parse_answer({"what": "a list of proxies", "reason": "Refreshed hourly by a script.",
+                                         "status": "GENERATED", "verdict": "INELIGIBLE"})
+    assert (got, problem) == (RepoStatus.GENERATED, None)
+    assert "what" not in fields
 
 
 def test_prompt_truncates_long_readme_and_flags_link_dumps():
@@ -221,6 +282,29 @@ async def test_classify_contradiction_is_unknown_but_says_who(healthy_repo):
     assert "contradictory" in result.problem
     assert result.classified_by == "fake:m1"
     assert not result.ok
+
+
+FEED = dict(full_name="a/v2ray-configs", description="Free V2ray Configs, Updating Every 15 minutes.",
+            readme="# configs", stars=40, license="MIT")
+
+
+async def test_classify_holds_a_repo_the_model_likes_and_the_rules_do_not():
+    result = await Archivist(FakeProvider(answer(status="MAINTAINED"))).classify(bare_repo(**FEED))
+    assert result.status == RepoStatus.UNKNOWN and not result.ok
+    assert result.problem.startswith("held for a person: the model says MAINTAINED")
+    assert "a list that a script refreshes on a schedule" in result.problem
+    assert result.classified_by == "fake:m1"          # who said it is still on record
+    assert "Model said:" in result.reason
+
+
+async def test_classify_lets_the_model_reject_what_the_rules_flag():
+    result = await Archivist(FakeProvider(answer(verdict="INELIGIBLE", status="GENERATED"))).classify(bare_repo(**FEED))
+    assert result.status == RepoStatus.GENERATED and result.ok and result.problem is None
+
+
+async def test_classify_does_not_hold_an_ordinary_project(healthy_repo):
+    result = await Archivist(FakeProvider(answer(status="MAINTAINED"))).classify(healthy_repo)
+    assert result.status == RepoStatus.MAINTAINED and result.ok
 
 
 async def test_classify_unparseable_answer(healthy_repo):

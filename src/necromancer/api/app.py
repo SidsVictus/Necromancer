@@ -106,6 +106,8 @@ def create_app(settings=None, *, session_factory=None, clock=None, github_transp
     app.include_router(auth_routes.router)
     if ctx.dev_login_enabled and settings.session_secret:
         app.include_router(auth_routes.dev_router())
+    elif settings.dev_login:
+        logger.warning("DEV_LOGIN is set but stays off: it needs ENV=development, stated, and a SESSION_SECRET")
     app.include_router(contrib.router)
     app.include_router(admin.router)
 

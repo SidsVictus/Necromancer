@@ -63,6 +63,10 @@ PRESETS: dict[str, dict] = {
                    "key_env": "OPENROUTER_API_KEY"},
     "gemini": {"kind": "gemini", "base_url": "https://generativelanguage.googleapis.com/v1beta",
                "key_env": "GEMINI_API_KEY", "rpm": 10},
+    # A llama.cpp server on this machine (tools/local/start_bolt.cmd). No key and no
+    # rate limit: how many answers run at once is set by the server's slots.
+    "local": {"kind": "openai", "base_url": "http://127.0.0.1:8080/v1", "key_env": "none",
+              "timeout": 300.0},
 }
 
 # Bad key or unknown model: no point asking again during this run.

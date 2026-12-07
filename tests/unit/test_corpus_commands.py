@@ -10,7 +10,7 @@ from rich.console import Console
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
-from necromancer.commands.corpus import find_loose_dead, run_fetch, run_refresh
+from necromancer.commands.corpus import find_kind_suspects, find_loose_dead, run_fetch, run_refresh, withdraw_label
 from necromancer.db.models import Base, Repo, RepoStatus
 from necromancer.github.sampler import build_cells
 from necromancer.github.store import apply_fetched, new_repo, parse_github_dt
@@ -215,6 +215,55 @@ class TestRepairDead:
             assert [r.full_name for r in find_loose_dead(s)] == ["a/loose"]
 
 
+class TestRepairKinds:
+    FEED = dict(description="Free V2ray configs, updating every 15 minutes", readme="# configs")
+
+    def test_only_unchecked_eligible_labels_are_suspects(self, db):
+        with db() as s:
+            s.add_all([
+                Repo(github_id=1, full_name="a/v2ray-configs", status="MAINTAINED", classified_by="legacy", **self.FEED),
+                Repo(github_id=2, full_name="b/v2ray-configs", status="COMPLETE", classified_by=None, **self.FEED),
+                Repo(github_id=3, full_name="c/v2ray-configs", status="MAINTAINED", classified_by="gemini:some-model",
+                     **self.FEED),
+                Repo(github_id=4, full_name="d/v2ray-configs", status="MAINTAINED", classified_by="maintainer",
+                     **self.FEED),
+                Repo(github_id=5, full_name="e/v2ray-configs", status="UNKNOWN", **self.FEED),
+                Repo(github_id=6, full_name="f/v2ray-configs", status="GENERATED", classified_by="legacy", **self.FEED),
+                Repo(github_id=7, full_name="g/real-tool", status="MAINTAINED", classified_by="legacy",
+                     description="A pager for the terminal", readme="# real-tool. " + "It pages text. " * 20),
+            ])
+        with db() as s:
+            hits = find_kind_suspects(s)
+            assert [r.full_name for r, _ in hits] == ["a/v2ray-configs", "b/v2ray-configs"]
+            assert {f.kind for _, f in hits} == {"data_feed"}
+
+    def test_withdrawing_leaves_no_trace_of_the_old_verdict(self, db):
+        with db() as s:
+            s.add(Repo(github_id=1, full_name="a/v2ray-configs", status="MAINTAINED", classified_by="legacy",
+                       reason="pushed recently", confidence=0.9, prompt_version="v1",
+                       analyzed_at=datetime(2026, 9, 1), **self.FEED))
+        with db() as s:
+            for repo, _ in find_kind_suspects(s):
+                withdraw_label(repo)
+        with db() as s:
+            repo = s.scalars(select(Repo)).one()
+            assert repo.status == RepoStatus.UNKNOWN.value
+            assert (repo.classified_by, repo.reason, repo.confidence, repo.prompt_version, repo.analyzed_at) == (None,) * 5
+            assert find_kind_suspects(s) == []
+
+    def test_a_withdrawn_row_is_picked_up_by_classify(self, db):
+        from necromancer.commands.classify import ClassifyOptions, select_queue
+
+        with db() as s:
+            s.add(Repo(github_id=1, full_name="a/v2ray-configs", status="MAINTAINED", classified_by="legacy", **self.FEED))
+        with db() as s:
+            assert select_queue(s, ClassifyOptions()) == []
+            for repo, _ in find_kind_suspects(s):
+                withdraw_label(repo)
+        with db() as s:
+            assert len(select_queue(s, ClassifyOptions())) == 1
+
+
 class TestCommandWiring:
     def test_commands_are_registered(self):
         import typer
@@ -225,7 +274,7 @@ class TestCommandWiring:
         app = typer.Typer()
         corpus.register(app)
         names = set(get_command(app).commands)
-        assert {"fetch", "refresh", "repair-dead"} <= names
+        assert {"fetch", "refresh", "repair-dead", "repair-kinds"} <= names
 
     def test_dead_token_is_one_message_and_exit_2(self, capsys):
         import typer
