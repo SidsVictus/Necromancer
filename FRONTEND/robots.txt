@@ -2,4 +2,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://sidsvictus.github.io/Necromancer/sitemap.xml
+Sitemap: https://necromancer.surge.sh/sitemap.xml

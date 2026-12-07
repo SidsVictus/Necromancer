@@ -2,11 +2,53 @@
 <rss xmlns:atom="http://www.w3.org/2005/Atom" version="2.0">
   <channel>
     <title>Necromancer: daily picks</title>
-    <link>https://sidsvictus.github.io/Necromancer/</link>
+    <link>https://necromancer.surge.sh/</link>
     <description>Six well-made GitHub projects a day that nobody is looking at.</description>
     <language>en</language>
-    <atom:link href="https://sidsvictus.github.io/Necromancer/feed.xml" rel="self" type="application/rss+xml" />
-    <lastBuildDate>Sun, 06 Dec 2026 00:00:00 +0000</lastBuildDate>
+    <atom:link href="https://necromancer.surge.sh/feed.xml" rel="self" type="application/rss+xml" />
+    <lastBuildDate>Mon, 07 Dec 2026 00:00:00 +0000</lastBuildDate>
+    <item>
+      <title>ZJU-REAL/HugAgentOS: The open-source Agent Harness that runs 24/7.</title>
+      <link>https://github.com/ZJU-REAL/HugAgentOS</link>
+      <description>Lead pick for 2026-12-07. Python · Maintained. Models keep getting stronger, but getting an agent to actually finish the job depends on the layer around the model: run lifecycle, context assembly, tools and sandboxes, human approvals, memory, and failure recovery. That layer is the agent harness.</description>
+      <guid isPermaLink="false">necromancer:2026-12-07:zju-real-hugagentos</guid>
+      <pubDate>Mon, 07 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>devpunks/snuggsi: Snuggsi ツ - Easy Web Elements in ~1kB.</title>
+      <link>https://github.com/devpunks/snuggsi</link>
+      <description>Pick for 2026-12-07. JavaScript · Maintained. I have a special disdain for beginner JavaScript tutorials that have you run create-react-app as the first step, and this exercise has only strengthened my conviction that every beginner programmer should get to grips with HTML, CSS and vanilla JS before delving into frameworks._ ⸺ _"Using the platform"_ - Elise Hein</description>
+      <guid isPermaLink="false">necromancer:2026-12-07:devpunks-snuggsi</guid>
+      <pubDate>Mon, 07 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>aminueza/terraform-provider-minio: Terraform provider for MinIO and S3-compatible storage (R2, B2, Hetzner, Spaces), buckets, IAM, replication, lifecycle, encryption &amp; more.</title>
+      <link>https://github.com/aminueza/terraform-provider-minio</link>
+      <description>Pick for 2026-12-07. Go · Maintained. Provision and manage MinIO with the same Terraform workflow you already use for the rest of your infrastructure. Define buckets, IAM users and policies, lifecycle and replication rules, encryption, and server configuration in HCL, then plan and apply.</description>
+      <guid isPermaLink="false">necromancer:2026-12-07:aminueza-terraform-provider-minio</guid>
+      <pubDate>Mon, 07 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>mongodb/bson-rust: Encoding and decoding support for BSON in Rust.</title>
+      <link>https://github.com/mongodb/bson-rust</link>
+      <description>Pick for 2026-12-07. Rust · Maintained. - Installation - Requirements - Importing - Feature flags - Useful links - Overview of BSON Format - Usage - BSON Values - BSON Documents - Modeling BSON with strongly typed data structures - Working with datetimes - Working with UUIDs - WASM support - Contributing - Running the Tests - Continuous Integration</description>
+      <guid isPermaLink="false">necromancer:2026-12-07:mongodb-bson-rust</guid>
+      <pubDate>Mon, 07 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>remarkablemark/html-dom-parser: HTML to DOM parser.</title>
+      <link>https://github.com/remarkablemark/html-dom-parser</link>
+      <description>Pick for 2026-12-07. TypeScript · Maintained. The parser converts an HTML string to a JavaScript object that describes the DOM tree.</description>
+      <guid isPermaLink="false">necromancer:2026-12-07:remarkablemark-html-dom-parser</guid>
+      <pubDate>Mon, 07 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Openoolead99/FC-Nexus-Mod-Hub: Ultimate all-in-one mod hub for FIFA Mod Manager, FC Mod Manager, FIFA Live Editor, FC Live Editor, FC26 Mod Manager, FC27 Mod Manager, FIFA 26 Mod Manager, FIFA 27 Mod Manager &amp; more.</title>
+      <link>https://github.com/Openoolead99/FC-Nexus-Mod-Hub</link>
+      <description>Pick for 2026-12-07. Python · Maintained. FC-Nexus-Mod-Hub is the ultimate all‑in‑one mod management solution, your FIFA Mod Manager, FC Mod Manager, FIFA Live Editor, FC Live Editor, FC26 Mod Manager, FC27 Mod Manager, FIFA 26 Mod Manager, FIFA 27 Mod Manager, and much more, all unified in a single powerful platform.</description>
+      <guid isPermaLink="false">necromancer:2026-12-07:openoolead99-fc-nexus-mod-hub</guid>
+      <pubDate>Mon, 07 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
     <item>
       <title>dolthub/go-mysql-server: A MySQL-compatible relational database with a storage agnostic query engine.</title>
       <link>https://github.com/dolthub/go-mysql-server</link>

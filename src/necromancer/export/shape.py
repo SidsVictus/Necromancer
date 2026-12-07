@@ -11,8 +11,10 @@ from datetime import date, datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import false, func, not_, or_, select
 from sqlalchemy.orm import Session
+
+from necromancer.config import settings
 
 from necromancer.db.models import ELIGIBLE_STATUSES, DailyFeed, Domain, Repo, RepoStatus
 from necromancer.export.text import strip_emoji, clip, plain_sentence, prose_paragraphs, scrub_dashes, strip_inline
@@ -222,9 +224,22 @@ def public_repo(repo: Repo, domain_slug: str | None = None) -> dict:
     })
 
 
+def hidden_judge():
+    """SQL: the verdict came from a judge whose answers may not be shown (settings.public_hidden_judges).
+
+    Such a repo is treated everywhere on the site as not judged yet: never in the pool, the picks or the
+    shelves, and counted as awaiting in the ledger.
+    """
+    prefixes = [p.strip() for p in (settings.public_hidden_judges or "").split(",") if p.strip()]
+    if not prefixes:
+        return false()
+    by = func.coalesce(Repo.classified_by, "")
+    return or_(*(by.like(f"{p}%") for p in prefixes))
+
+
 def eligible_filter():
     """SQL conditions for repos that may be shown to people."""
-    return (Repo.status.in_(ELIGIBLE), Repo.archived.is_(False))
+    return (Repo.status.in_(ELIGIBLE), Repo.archived.is_(False), not_(hidden_judge()))
 
 
 def domain_slugs(session: Session) -> dict[int, str]:
@@ -371,8 +386,13 @@ def get_stats(session: Session | None = None) -> dict:
     """The ledger: how much has been dug up and what was found, in the shape the site reads."""
     with _session(session) as s:
         total = s.scalar(select(func.count()).select_from(Repo)) or 0
-        by_status = dict(s.execute(select(Repo.status, func.count()).group_by(Repo.status)).all())
+        hidden = hidden_judge()
+        by_status = dict(s.execute(select(Repo.status, func.count()).where(not_(hidden)).group_by(Repo.status)).all())
         by_status = {(k.value if isinstance(k, RepoStatus) else str(k)): v for k, v in by_status.items()}
+        # Verdicts the site may not show count as not judged yet.
+        held_back = s.scalar(select(func.count()).select_from(Repo).where(hidden)) or 0
+        if held_back:
+            by_status[RepoStatus.UNKNOWN.value] = by_status.get(RepoStatus.UNKNOWN.value, 0) + held_back
         langs = s.execute(
             select(Repo.language, func.count()).where(Repo.language.is_not(None)).group_by(Repo.language)
         ).all()
