@@ -83,7 +83,8 @@ def export_me(request: Request):
                dependencies=[Depends(auth.csrf_protect)])
 def delete_me(request: Request):
     ctx = ctx_of(request)
-    data = _as_user(ctx, request, lambda s, user: service.delete_user(s, user, ctx.clock()))
+    data = _as_user(ctx, request, lambda s, user: service.delete_user(
+        s, user, ctx.clock(), tombstone_key=ctx.account_link_key))
     resp = json_response(data)
     auth.clear_session(resp, ctx)
     return resp
@@ -177,11 +178,21 @@ async def contribute(request: Request, body: BatchIn | list[ItemIn] = Body(...))
     def prepare(s, user):
         # Refuse early, before asking GitHub about anything.
         service.check_can_contribute(user, ctx.contrib, ctx.clock())
-        return service.needs_metadata(s, [i["repo"] for i in items])
+        limit, left = service.labels_left_today(s, user, ctx.contrib, ctx.clock())
+        return service.needs_metadata(s, [i["repo"] for i in items]), limit, left
 
-    missing = await run_in_threadpool(_as_user, ctx, request, prepare)
+    missing, limit, left = await run_in_threadpool(_as_user, ctx, request, prepare)
     metas: dict = {}
-    for owner, name in missing:
+    # Never ask GitHub about more projects than today's allowance could still
+    # accept: the rest would be refused anyway, and each question spends the
+    # server's own GitHub quota.
+    for owner, name in missing[left:]:
+        metas[f"{owner}/{name}".lower()] = RuleError(
+            "daily_limit",
+            f"That is today's {limit}. More tomorrow." if left == 0
+            else f"Only {left} left of today's {limit}, so this one was not checked. Send it again later.",
+        )
+    for owner, name in missing[:left]:
         try:
             metas[f"{owner}/{name}".lower()] = await fetch_repo(ctx, owner, name)
         except ApiError as exc:
@@ -215,7 +226,8 @@ def review_next(request: Request, skip: str | None = Query(None, max_length=400,
     skipped: tuple[int, ...] = ()
     if skip:
         try:
-            skipped = tuple(int(p) for p in skip.split(",") if p.strip())[:50]
+            # Ids outside what the database can hold cannot be real: drop them.
+            skipped = tuple(n for n in (int(p) for p in skip.split(",") if p.strip()) if 0 < n < 2**63)[:50]
         except ValueError:
             raise ApiError(400, "bad_skip", "skip is a comma-separated list of ids.") from None
 

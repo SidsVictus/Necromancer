@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from necromancer.db.models import ELIGIBLE_STATUSES, DailyFeed, Domain, Repo, RepoStatus
-from necromancer.export.text import strip_emoji, clip, plain_sentence, prose_paragraphs, strip_inline
+from necromancer.export.text import strip_emoji, clip, plain_sentence, prose_paragraphs, scrub_dashes, strip_inline
 
 EXCERPT_MAX = 320
 MAX_TOPICS = 8
@@ -199,7 +199,8 @@ def public_repo(repo: Repo, domain_slug: str | None = None) -> dict:
             slug = slug_for_domain(repo.domain)
         except Exception:  # detached object: the caller should have passed the slug
             slug = None
-    return {
+    # Other people's descriptions arrive with em and en dashes; the site shows none.
+    return scrub_dashes({
         "id": repo_slug(full),
         "full_name": full,
         "owner": owner,
@@ -218,7 +219,7 @@ def public_repo(repo: Repo, domain_slug: str | None = None) -> dict:
         "status": _status(repo),
         "domain": slug,
         "keywords": keywords(repo),
-    }
+    })
 
 
 def eligible_filter():
@@ -336,6 +337,7 @@ VERDICT_NAMES = [
     (RepoStatus.ABANDONED, "abandoned", "Abandoned", False),
     (RepoStatus.DEAD, "dead", "Dead", False),
     (RepoStatus.GENERATED, "generated", "Generated", False),
+    (RepoStatus.NOTHING_TO_READ, "unreadable", "Too little to judge", False),
     (RepoStatus.UNKNOWN, "awaiting", "Not checked yet", None),
 ]
 

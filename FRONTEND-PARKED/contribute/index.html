@@ -58,7 +58,7 @@
         <span class="brand__mark"><img src="../../FRONTEND/assets/logo-mark.webp" alt="" width="34" height="34"></span>
         <span class="topbar__label">Back to the site</span>
       </a>
-      <p class="topbar__tag" data-preview>Preview — everything stays in this browser</p>
+      <p class="topbar__tag" data-preview>Preview: everything stays in this browser</p>
     </div>
   </header>
 
@@ -87,7 +87,7 @@
         </div>
 
         <form class="devin" id="dev-form" novalidate hidden>
-          <p class="devin__tag">Local test sign-in — development servers only</p>
+          <p class="devin__tag">Local test sign-in, development servers only</p>
           <label class="sr-only" for="dev-login">Made-up username</label>
           <div class="field devin__field">
             <input class="field__input devin__input" id="dev-login" name="login" type="text" value="dev-digger" maxlength="39" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -298,7 +298,7 @@
                   </div>
 
                   <div class="skip-row">
-                    <button class="btn btn--ghost btn--sm skip-row__btn" type="button" id="skip-btn">Not sure — skip it</button>
+                    <button class="btn btn--ghost btn--sm skip-row__btn" type="button" id="skip-btn">Not sure, skip it</button>
                     <span class="skip-row__note">A blank is more useful than a guess</span>
                   </div>
 
@@ -413,7 +413,7 @@
                 </div>
                 <div class="look__acts">
                   <button class="btn btn--leaf" type="submit" id="look-submit" disabled>Give my look</button>
-                  <button class="btn btn--ghost btn--sm" type="button" id="look-pass">Not sure — pass</button>
+                  <button class="btn btn--ghost btn--sm" type="button" id="look-pass">Not sure, pass</button>
                 </div>
               </fieldset>
             </form>
@@ -444,7 +444,7 @@
         <div class="medals__progress">
           <p class="medals__line" id="medal-line" aria-live="polite"></p>
           <div class="medals__meter" aria-hidden="true"><span class="medals__meter-fill" id="medal-meter"></span></div>
-          <p class="medals__note" id="medal-note">Kept in this browser for now — accounts come later</p>
+          <p class="medals__note" id="medal-note">Kept in this browser for now, until accounts arrive</p>
           <dl class="tally" id="medal-tally" data-live>
             <div class="tally__item"><dt>Waiting for a look</dt><dd id="tally-pending">0</dd></div>
             <div class="tally__item"><dt>Disputed</dt><dd id="tally-disputed">0</dd></div>
@@ -491,7 +491,7 @@
           <div class="acct__danger">
             <button class="btn btn--ghost btn--sm acct__delete" type="button" id="delete-open" aria-expanded="false" aria-controls="delete-box">Delete my account</button>
             <form class="confirm" id="delete-box" novalidate hidden>
-              <p class="confirm__text">This removes your profile, your notes and your medals, and signs you out. Your labels stay in the pool with nothing left that ties them to you, so the work is not lost.</p>
+              <p class="confirm__text">This removes your profile, your notes and your medals, and signs you out. Your labels stay in the pool without your name on them, so the work is not lost. We keep one scrambled marker that only the server can read, so the same GitHub account is recognised if it comes back and cannot second its own labels.</p>
               <label class="note__label" for="delete-name">Type your username to confirm</label>
               <div class="field note__field">
                 <input class="field__input note__input" id="delete-name" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -511,7 +511,7 @@
         <h2 class="rules__title" id="rules-title">House rules</h2>
         <ol class="rules__list">
           <li class="rules__item"><span class="rules__num" aria-hidden="true">1</span><span class="rules__text">Read it before you mark it</span></li>
-          <li class="rules__item"><span class="rules__num" aria-hidden="true">2</span><span class="rules__text">Nothing above 5,000 stars — GitHub has those covered</span></li>
+          <li class="rules__item"><span class="rules__num" aria-hidden="true">2</span><span class="rules__text">Nothing above 5,000 stars, because GitHub has those covered</span></li>
           <li class="rules__item"><span class="rules__num" aria-hidden="true">3</span><span class="rules__text">Your own project is welcome, and checked twice</span></li>
           <li class="rules__item"><span class="rules__num" aria-hidden="true">4</span><span class="rules__text">A blank beats a guess</span></li>
           <li class="rules__item"><span class="rules__num" aria-hidden="true">5</span><span class="rules__text">Stars do not count here either</span></li>
@@ -542,7 +542,7 @@
       </header>
       <div class="terms-dlg__body" id="terms-body" tabindex="0" aria-label="Contributor terms"></div>
       <footer class="terms-dlg__foot">
-        <p class="terms-dlg__small" id="terms-small">Accepting records which version you read, and when — <a href="terms.html" target="_blank" rel="noopener">open them on their own page</a></p>
+        <p class="terms-dlg__small" id="terms-small">Accepting records which version you read, and when. <a href="terms.html" target="_blank" rel="noopener">Open them on their own page</a></p>
         <p class="terms-dlg__msg" id="terms-msg" role="alert"></p>
         <div class="terms-dlg__acts">
           <button class="btn btn--leaf" type="button" id="terms-accept">I accept</button>

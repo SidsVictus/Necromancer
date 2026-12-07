@@ -5,7 +5,7 @@ A maintainer is a user with ``is_maintainer`` set: logins listed in the
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Path, Request
 from pydantic import BaseModel, Field
 
 from necromancer.api import auth
@@ -33,7 +33,7 @@ def disputes(request: Request):
 
 
 @router.post("/disputes/{contribution_id}", summary="Settle a dispute with your own label", dependencies=WRITE)
-def settle_dispute(request: Request, contribution_id: int, body: LabelIn):
+def settle_dispute(request: Request, body: LabelIn, contribution_id: int = Path(..., ge=1, le=2**63 - 1)):
     ctx = ctx_of(request)
     return json_response(_as_user(
         ctx, request, lambda s, u: service.settle_dispute(s, u, contribution_id, body.label, ctx.clock())))
@@ -46,7 +46,7 @@ def conflicts(request: Request):
 
 
 @router.post("/conflicts/{contribution_id}", summary="Pick the project's status", dependencies=WRITE)
-def settle_conflict(request: Request, contribution_id: int, body: LabelIn):
+def settle_conflict(request: Request, body: LabelIn, contribution_id: int = Path(..., ge=1, le=2**63 - 1)):
     ctx = ctx_of(request)
     return json_response(_as_user(
         ctx, request, lambda s, u: service.settle_conflict(s, u, contribution_id, body.label, ctx.clock())))

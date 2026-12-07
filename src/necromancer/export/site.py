@@ -20,6 +20,7 @@ from necromancer.db.models import Repo
 from necromancer.export.shape import (
     best_first, domain_slugs, eligible_filter, feed_day, get_stats, list_domains, public_repo, repo_slug,
 )
+from necromancer.export.text import scrub_dashes
 from necromancer.resurfacing.picks import picked_days, picks_for, shelves, utc_today
 
 #: Past days kept in the schedule. The site only needs the newest one, the rest is slack.
@@ -44,7 +45,7 @@ _GENERIC_TOPICS = {"hacktoberfest", "awesome", "awesome-list", "cli", "library",
 
 def js_literal(obj) -> str:
     """Compact JSON text that is also safe inside a classic <script> (no '</script>' or '<!--')."""
-    text = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+    text = json.dumps(scrub_dashes(obj), ensure_ascii=False, separators=(",", ":"))
     return (text.replace("</", "<\\/").replace("<!--", "\\u003c!--")
             .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
 

@@ -38,6 +38,17 @@ def test_status_counts(tmp_db):
     assert "| MAINTAINED | 12 | 60.0% |" in md
 
 
+def test_a_push_made_today_counts_as_fresh(tmp_db):
+    tmp_db.add(Repo(github_id=1, full_name="o/today", language="Go", stars=5, status=RepoStatus.UNKNOWN,
+                    archived=False, pushed_at=datetime(2026, 12, 5, 6, 30)))
+    tmp_db.add(Repo(github_id=2, full_name="o/none", language="Go", stars=5, status=RepoStatus.UNKNOWN,
+                    archived=False, pushed_at=None))
+    tmp_db.commit()
+    push = dict(collect(tmp_db, TODAY)["by_push"])
+    assert sum(push.values()) == 2
+    assert any(k.startswith("fresh") and v == 1 for k, v in push.items()) and push["no push date"] == 1
+
+
 def test_status_on_an_empty_database(tmp_db):
     s = collect(tmp_db, TODAY)
     assert s["repos"] == 0 and s["newest_pick_day"] is None

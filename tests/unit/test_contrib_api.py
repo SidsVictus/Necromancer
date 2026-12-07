@@ -440,9 +440,10 @@ def test_delete_account_keeps_labels_anonymised(app, github, db):
         assert s.scalar(select(Review).where(Review.user_id == u.id)) is not None
         assert s.scalars(select(MedalAward).where(MedalAward.user_id == u.id)).all() == []
         assert s.scalar(select(User).where(User.login == "alice")) is None
-    # Signing in again makes a fresh account; the old labels stay anonymous.
+    # Signing in again brings the same person back to the same row, so the
+    # rules still know them (see test_security_account_return.py).
     again = sign_in(app, "alice")
-    assert again.get("/api/me").json()["counts"]["raised"] == 0
+    assert again.get("/api/me").json()["counts"]["raised"] == 1
 
 
 def test_medals_endpoint(app):

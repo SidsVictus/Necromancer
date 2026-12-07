@@ -6,7 +6,91 @@
     <description>Six well-made GitHub projects a day that nobody is looking at.</description>
     <language>en</language>
     <atom:link href="https://sidsvictus.github.io/Necromancer/feed.xml" rel="self" type="application/rss+xml" />
-    <lastBuildDate>Fri, 04 Dec 2026 00:00:00 +0000</lastBuildDate>
+    <lastBuildDate>Sun, 06 Dec 2026 00:00:00 +0000</lastBuildDate>
+    <item>
+      <title>dolthub/go-mysql-server: A MySQL-compatible relational database with a storage agnostic query engine.</title>
+      <link>https://github.com/dolthub/go-mysql-server</link>
+      <description>Lead pick for 2026-12-06. Go · Maintained. go-mysql-server is a data-source agnostic SQL engine and server which runs queries on data sources you provide, using the MySQL dialect and wire protocol. A simple in-memory database implementation is included, and you can query any data source you want by implementing your own backend.</description>
+      <guid isPermaLink="false">necromancer:2026-12-06:dolthub-go-mysql-server</guid>
+      <pubDate>Sun, 06 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>opencollective/opencollective-frontend: Open Collective's Frontend. A React app powered by Next.js.</title>
+      <link>https://github.com/opencollective/opencollective-frontend</link>
+      <description>Pick for 2026-12-06. TypeScript · Maintained. If you see a step below that could be improved (or is outdated), please update the instructions. We rarely go through this process ourselves, so your fresh pair of eyes and your recent experience with it, makes you the best candidate to improve them for other users. Thank you!</description>
+      <guid isPermaLink="false">necromancer:2026-12-06:opencollective-opencollective-frontend</guid>
+      <pubDate>Sun, 06 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>hermit-os/kernel: A Rust-based, lightweight unikernel.</title>
+      <link>https://github.com/hermit-os/kernel</link>
+      <description>Pick for 2026-12-06. Rust · Maintained. This is the kernel of the Hermit unikernel project.</description>
+      <guid isPermaLink="false">necromancer:2026-12-06:hermit-os-kernel</guid>
+      <pubDate>Sun, 06 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Drive4ik/simple-tab-groups: Create, modify and quick change tab groups.</title>
+      <link>https://github.com/Drive4ik/simple-tab-groups</link>
+      <description>Pick for 2026-12-06. JavaScript · Maintained. Please, help me translate this addon into your language!</description>
+      <guid isPermaLink="false">necromancer:2026-12-06:drive4ik-simple-tab-groups</guid>
+      <pubDate>Sun, 06 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>ymmooot/nuxt-jsonld: A Nuxt.js module to manage JSON-LD in Vue component.</title>
+      <link>https://github.com/ymmooot/nuxt-jsonld</link>
+      <description>Pick for 2026-12-06. TypeScript · Maintained. For older versions of Nuxt, use the matching major version of nuxt-jsonld:</description>
+      <guid isPermaLink="false">necromancer:2026-12-06:ymmooot-nuxt-jsonld</guid>
+      <pubDate>Sun, 06 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>mbraak/django-file-form: Adds ajax file uploads to Django forms without changing the form code.</title>
+      <link>https://github.com/mbraak/django-file-form</link>
+      <description>Pick for 2026-12-06. Python · Maintained. Django-file-form helps you to write forms with a pretty ajax upload. You can easily add an ajax file-upload to a form. The ajax upload works the same as an html upload, so you don't have to change your code. Supports single and multiple file upload.</description>
+      <guid isPermaLink="false">necromancer:2026-12-06:mbraak-django-file-form</guid>
+      <pubDate>Sun, 06 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>ttuhin03/fastflow: Lightweight Python-Orchestrator: ETL, Git-Push deploy, uv, K8s, Docker, Realtime-Logs.</title>
+      <link>https://github.com/ttuhin03/fastflow</link>
+      <description>Lead pick for 2026-12-05. Python · Maintained. Kubernetes-ready: Fast-Flow runs with Docker (Compose or Socket Proxy) or natively on Kubernetes, pipeline runs as K8s Jobs, without a Docker socket. See k8s/README.md and Kubernetes Deployment.</description>
+      <guid isPermaLink="false">necromancer:2026-12-05:ttuhin03-fastflow</guid>
+      <pubDate>Sat, 05 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>codeceptjs/CodeceptJS: Supercharged End 2 End Testing Framework for NodeJS.</title>
+      <link>https://github.com/codeceptjs/CodeceptJS</link>
+      <description>Pick for 2026-12-05. JavaScript · Maintained. CodeceptJS is a new testing framework for end-to-end testing with WebDriver (or others). It abstracts browser interaction to simple steps that are written from a user's perspective. A simple test that verifies the "Welcome" text is present on a main page of a site will look like:</description>
+      <guid isPermaLink="false">necromancer:2026-12-05:codeceptjs-codeceptjs</guid>
+      <pubDate>Sat, 05 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>ZcashFoundation/zebra: Zcash - Financial Privacy in Rust.</title>
+      <link>https://github.com/ZcashFoundation/zebra</link>
+      <description>Pick for 2026-12-05. Rust · Maintained. Zebra is a Zcash full node written in Rust.</description>
+      <guid isPermaLink="false">necromancer:2026-12-05:zcashfoundation-zebra</guid>
+      <pubDate>Sat, 05 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>rust-lang/crates.io: The Rust package registry.</title>
+      <link>https://github.com/rust-lang/crates.io</link>
+      <description>Pick for 2026-12-05. Rust · Maintained. Homepage | Usage Policy | Security | Status | Contact | Contributing</description>
+      <guid isPermaLink="false">necromancer:2026-12-05:rust-lang-crates-io</guid>
+      <pubDate>Sat, 05 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>nestjs/elasticsearch: Elasticsearch module based on the official elasticsearch package.</title>
+      <link>https://github.com/nestjs/elasticsearch</link>
+      <description>Pick for 2026-12-05. TypeScript · Maintained. Quite often you might want to asynchronously pass your module options instead of passing them beforehand. In such case, use registerAsync method, that provides a couple of various ways to deal with async data.</description>
+      <guid isPermaLink="false">necromancer:2026-12-05:nestjs-elasticsearch</guid>
+      <pubDate>Sat, 05 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>crc-org/crc: CRC is a tool to help you run containers.</title>
+      <link>https://github.com/crc-org/crc</link>
+      <description>Pick for 2026-12-05. Go · Maintained. crc is a tool to run containers. It manages a local OpenShift 5.x / 4.x cluster, or an OKD cluster VM optimized for testing and development purposes.</description>
+      <guid isPermaLink="false">necromancer:2026-12-05:crc-org-crc</guid>
+      <pubDate>Sat, 05 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
     <item>
       <title>AZidan/archflow: Phase-based AI development framework for AI Coding Agents.</title>
       <link>https://github.com/AZidan/archflow</link>
@@ -17,7 +101,7 @@
     <item>
       <title>SimonAKing/scrcpy-gui: A simple &amp; beautiful GUI application for scrcpy.</title>
       <link>https://github.com/SimonAKing/scrcpy-gui</link>
-      <description>Pick for 2026-12-04. TypeScript · Maintained. Scrcpy GUI A simple, modern desktop interface for scrcpy Built with by Simon Ma · 简体中文</description>
+      <description>Pick for 2026-12-04. TypeScript · Maintained. Scrcpy GUI discovers Android devices over USB or wireless debugging and launches scrcpy with a reliable, visual configuration. It supports several devices at once, recording, audio, modern keyboard modes, cropping, window placement, and scrcpy command-line options.</description>
       <guid isPermaLink="false">necromancer:2026-12-04:simonaking-scrcpy-gui</guid>
       <pubDate>Fri, 04 Dec 2026 00:00:00 +0000</pubDate>
     </item>
@@ -31,14 +115,14 @@
     <item>
       <title>s12v/hasher: Chrome developer toolbox.</title>
       <link>https://github.com/s12v/hasher</link>
-      <description>Pick for 2026-12-04. JavaScript · Maintained. Developer's toolbox: hashes, HMAC, CRC, ciphers, IP/subnet, time, number and string conversions. Everything runs locally in the popup — nothing is sent anywhere.</description>
+      <description>Pick for 2026-12-04. JavaScript · Maintained. Developer's toolbox: hashes, HMAC, CRC, ciphers, IP/subnet, time, number and string conversions. Everything runs locally in the popup, nothing is sent anywhere.</description>
       <guid isPermaLink="false">necromancer:2026-12-04:s12v-hasher</guid>
       <pubDate>Fri, 04 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
       <title>OpenCCU/OpenCCU: Buildroot-based, cloud-free smart-home platform for a Homematic IP CCU (CCU3/ELV-Charly).</title>
       <link>https://github.com/OpenCCU/OpenCCU</link>
-      <description>Pick for 2026-12-04. JavaScript · Maintained. OpenCCU – formerly known as _RaspberryMatic_ – is a free, non-commercial, open-source operating system for running a cloud-free smart-home hub compatible with eQ-3’s Homematic IP and HomeMatic devices. It targets 100% compatibility with the vendor’s _CCU3_ and can be installed directly on CCU3 and ELV Charly hardware.</description>
+      <description>Pick for 2026-12-04. Shell · Maintained. OpenCCU, formerly known as _RaspberryMatic_, is a free, non-commercial, open-source operating system for running a cloud-free smart-home hub compatible with eQ-3’s Homematic IP and HomeMatic devices. It targets 100% compatibility with the vendor’s _CCU3_ and can be installed directly on CCU3 and ELV Charly hardware.</description>
       <guid isPermaLink="false">necromancer:2026-12-04:openccu-openccu</guid>
       <pubDate>Fri, 04 Dec 2026 00:00:00 +0000</pubDate>
     </item>

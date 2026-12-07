@@ -5,13 +5,15 @@ the caller owns the transaction. The rules themselves live in rules.py.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import random
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import false, func, or_, select
+from sqlalchemy import false, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from necromancer.contrib import medals as medal_ladder
@@ -187,10 +189,37 @@ def pool_info(session: Session, full_name: str, github_id: int | None, user: Use
 # Accounts
 # ---------------------------------------------------------------------------
 
+def tombstone_id(key: str, github_id: int) -> int:
+    """What a deleted account's row keeps in place of the GitHub id.
+
+    A keyed one-way hash (HMAC-SHA256 with the server secret, cut to 62 bits)
+    of the numeric GitHub id. It lets the same GitHub account be matched to
+    its old row if it signs in again, so deleting and returning is not a way
+    round the second look, the daily allowance, standing or a ban. Without
+    the server secret it says nothing about who the person was.
+
+    Always negative, so no sign-in can match it directly, and always below
+    -2**62, so it cannot meet the plain ``-row id`` placeholders older
+    deletions left behind. Fits a signed 64-bit column.
+    """
+    digest = hmac.new(key.encode(), f"necro-deleted-account:{int(github_id)}".encode(), hashlib.sha256).digest()
+    return -(2**62 + (int.from_bytes(digest[:8], "big") & (2**62 - 1)))
+
+
 def upsert_github_user(session: Session, *, github_id: int, login: str, avatar_url: str | None,
                        github_created_at: datetime | None, now: datetime,
-                       maintainer_logins: frozenset[str] = frozenset()) -> User:
+                       maintainer_logins: frozenset[str] = frozenset(), tombstone_key: str = "") -> User:
     user = session.scalar(select(User).where(User.github_id == github_id))
+    if user is None and tombstone_key and github_id > 0:
+        # Someone who deleted their account and came back: give them their old
+        # row, with the fresh profile filled in below. Their labels, looks,
+        # standing and any ban are still on it.
+        user = session.scalar(select(User).where(User.github_id == tombstone_id(tombstone_key, github_id)))
+        if user is not None:
+            user.github_id = github_id
+            # A new start date: sessions issued before it are refused (see
+            # api/auth.load_user), so a cookie from before the deletion stays dead.
+            user.created_at = now
     if user is None:
         user = User(github_id=github_id, login=login, created_at=now)
         session.add(user)
@@ -236,11 +265,31 @@ def _count_today(session: Session, model, user_id: int, now: datetime) -> int:
     ) or 0
 
 
+def _one_at_a_time(session: Session, user: User) -> None:
+    """Make this transaction take the write lock before it counts anything.
+
+    Two requests from one person at the same moment would otherwise both read
+    "nothing used today" and both write, and the daily limit would not hold.
+    A write that changes nothing, made first, queues them: SQLite lets one
+    writer in at a time (the second waits here until the first has committed),
+    and a server database locks this person's row. Everything counted after
+    this line includes what the other request wrote.
+    """
+    users = User.__table__
+    session.execute(update(users).where(users.c.id == user.id).values(is_banned=users.c.is_banned))
+
+
 def _limit(user: User, st: rules.Standing, cfg: ContribConfig, now: datetime) -> tuple[int, str]:
     return rules.daily_limit(
         github_created_at=user.github_created_at, now=now, standing=st, limit=cfg.daily_limit,
         new_account_limit=cfg.new_account_daily_limit, new_account_days=cfg.new_account_days,
     )
+
+
+def labels_left_today(session: Session, user: User, cfg: ContribConfig, now: datetime) -> tuple[int, int]:
+    """(today's allowance, how many labels are still left of it)."""
+    limit, _ = _limit(user, standing(session, user.id), cfg, now)
+    return limit, max(0, limit - _count_today(session, Contribution, user.id, now))
 
 
 def check_can_contribute(user: User, cfg: ContribConfig, now: datetime) -> None:
@@ -353,6 +402,7 @@ def submit_batch(session: Session, user: User, items: list[dict], metas: dict, c
         raise RuleError("empty_batch", "The cart is empty. It usually is, at first.")
     if len(items) > rules.MAX_BATCH:
         raise RuleError("batch_too_big", f"At most {rules.MAX_BATCH} projects at a time.")
+    _one_at_a_time(session, user)
     st = standing(session, user.id)
     limit, _ = _limit(user, st, cfg, now)
     used = _count_today(session, Contribution, user.id, now)
@@ -505,6 +555,7 @@ def record_review(session: Session, user: User, contribution_id: int, label, not
                   now: datetime) -> dict:
     label = rules.check_label(label)
     note = rules.clean_note(note)
+    _one_at_a_time(session, user)
     _check_look_allowance(session, user, cfg, now)
     c = session.scalar(_review_candidates(session, user).where(Contribution.id == contribution_id))
     if c is None:
@@ -706,18 +757,33 @@ def export_user(session: Session, user: User) -> dict:
         ],
         "medals": [{"medal": a.medal, "awarded_at": iso(a.awarded_at)} for a in awards],
         "not_held": "No GitHub access token, no email address, no IP address.",
+        "kept_if_you_delete": (
+            "Your profile is wiped. One scrambled marker is kept, readable only by the server, so the same "
+            "GitHub account is recognised if it comes back and cannot second its own labels."
+        ),
     }
 
 
-def delete_user(session: Session, user: User, now: datetime) -> dict:
+def delete_user(session: Session, user: User, now: datetime, *, tombstone_key: str = "") -> dict:
     """Remove the account and personal data; keep the labels, anonymised.
 
     The row stays so the labels keep a valid owner, but everything that could
-    point at the person is wiped: the GitHub id becomes a negative placeholder
-    (no sign-in can ever match it), the login becomes "deleted-<n>", free-text
+    point at the person is wiped: the login becomes "deleted-<n>", free-text
     notes are cleared and the "my own project" tick is dropped (it would say
     who owns the repo). Medals go.
+
+    The GitHub id is replaced by ``tombstone_id``: a negative number no
+    sign-in can match directly, made from the id with the server secret. It
+    is the one thing kept, and only so that the same GitHub account signing
+    in again gets this row back instead of a clean slate (which would let it
+    second its own labels). Without ``tombstone_key`` the placeholder is the
+    plain negative row id and the row can never be matched again.
     """
+    marker = -user.id
+    if tombstone_key and user.github_id and user.github_id > 0:
+        marker = tombstone_id(tombstone_key, user.github_id)
+        if session.scalar(select(User.id).where(User.github_id == marker, User.id != user.id)) is not None:
+            marker = -user.id  # an older row already stands for this person (the secret was changed and changed back)
     labels = session.scalar(select(func.count()).select_from(Contribution).where(Contribution.user_id == user.id)) or 0
     looks = session.scalar(select(func.count()).select_from(Review).where(Review.user_id == user.id)) or 0
     for c in session.scalars(select(Contribution).where(Contribution.user_id == user.id)):
@@ -727,7 +793,7 @@ def delete_user(session: Session, user: User, now: datetime) -> dict:
         r.note = None
     for a in session.scalars(select(MedalAward).where(MedalAward.user_id == user.id)):
         session.delete(a)
-    user.github_id = -user.id
+    user.github_id = marker
     user.login = f"deleted-{user.id}"
     user.avatar_url = None
     user.github_created_at = None

@@ -393,7 +393,7 @@
 
   var STATES = {
     tended:     { label: 'Alive',      note: 'someone still looks after it',  verdict: 'Alive, and good to use.' },
-    finished:   { label: 'Finished',   note: 'it does its job and needs nothing more — old is fine',  verdict: 'Finished, and good to use.' },
+    finished:   { label: 'Finished',   note: 'it does its job and needs nothing more, so old is fine',  verdict: 'Finished, and good to use.' },
     unexamined: { label: 'Not checked', note: 'we have not read this one, so we are not going to guess', verdict: 'Not checked yet.' }
   };
 

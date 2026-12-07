@@ -28,7 +28,8 @@ def push_strata(session: Session, today: date) -> list[tuple[str, int]]:
     now = datetime.combine(today, datetime.min.time())
     out = []
     for name, newest, oldest in settings.push_strata_list:
-        where = [Repo.pushed_at <= now - timedelta(days=newest)]
+        # The newest stratum has no upper edge: a push made today, after midnight, is still fresh.
+        where = [Repo.pushed_at <= now - timedelta(days=newest)] if newest > 0 else [Repo.pushed_at.is_not(None)]
         if oldest is not None:
             where.append(Repo.pushed_at > now - timedelta(days=oldest))
         out.append((f"{name} ({newest} to {oldest if oldest is not None else '…'} days)", _count(session, *where)))

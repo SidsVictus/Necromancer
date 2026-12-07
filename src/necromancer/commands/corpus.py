@@ -26,6 +26,8 @@ from necromancer.github.client import GitHubClient, RateLimitError, TokenRejecte
 from necromancer.github.graphql_client import GraphQLClient
 from necromancer.github.sampler import Cell, build_cells, sample_cell
 from necromancer.github.store import apply_fetched, new_repo, utcnow
+from necromancer.agents.archivist import nothing_to_read_result
+from necromancer.utils.repo_kind import KindFinding, find_kind_for, too_little_to_judge
 
 console = Console()
 
@@ -356,7 +358,113 @@ def repair_dead(dry_run: bool = typer.Option(False, "--dry-run", help="List the 
     console.print(f"{len(hits)} rows {'would be' if dry_run else 'were'} reset to UNKNOWN.")
 
 
+#: Labels nobody has checked: the old pipeline's, and rows with no record of who judged them.
+UNVERIFIED_SOURCES = ("legacy",)
+
+
+def find_kind_suspects(session) -> list[tuple[Repo, KindFinding]]:
+    """Unverified "eligible" rows that do not look like a software project.
+
+    Only labels nobody has checked are looked at. A verdict from a current
+    model, a maintainer or the community stands, whatever the rules think.
+    """
+    rows = session.scalars(select(Repo).where(
+        Repo.status.in_((RepoStatus.MAINTAINED.value, RepoStatus.COMPLETE.value)),
+        (Repo.classified_by.is_(None)) | (Repo.classified_by.in_(UNVERIFIED_SOURCES)),
+    ).order_by(Repo.id)).all()
+    hits = []
+    for repo in rows:
+        finding = find_kind_for(repo)
+        if finding is not None:
+            hits.append((repo, finding))
+    return hits
+
+
+def withdraw_label(repo: Repo) -> None:
+    """Back to "not judged yet", exactly as if the old label had never been written."""
+    repo.status = RepoStatus.UNKNOWN.value
+    repo.classified_by = None
+    repo.reason = None
+    repo.confidence = None
+    repo.prompt_version = None
+    repo.analyzed_at = None
+
+
+def repair_kinds(dry_run: bool = typer.Option(False, "--dry-run", help="List the rows; change nothing.")):
+    """Withdraw old, unchecked "eligible" labels from repos that are not software projects.
+
+    Feeds a script refreshes, link catalogues, personal sites and the like
+    (see utils/repo_kind.py). Nothing is marked dead: each row goes back to
+    UNKNOWN, so it leaves the site and is read again by the next classify run.
+    """
+    init_db()
+    counts: dict[str, int] = {}
+    with get_session() as s:
+        hits = find_kind_suspects(s)
+        for repo, finding in hits:
+            counts[finding.kind] = counts.get(finding.kind, 0) + 1
+            console.print(f"  {repo.full_name}  [dim]{finding.label}: {finding.evidence}[/dim]", highlight=False)
+            if not dry_run:
+                withdraw_label(repo)
+        if dry_run:
+            s.rollback()
+    for kind, n in sorted(counts.items(), key=lambda kv: -kv[1]):
+        console.print(f"  {n:>4}  {kind}")
+    console.print(f"{len(hits)} labels {'would be' if dry_run else 'were'} withdrawn (reset to UNKNOWN).")
+    if hits and not dry_run:
+        console.print("Run 'necromancer export site' to take them off the site.")
+
+
+def find_unjudged_thin(session) -> list[tuple[Repo, KindFinding]]:
+    """Rows nobody has a verdict for yet that have too little written down to judge.
+
+    Held rows (decision 22) and rows that failed before are not picked by a plain
+    classify run, so they are settled here. Benchmark rows are left alone.
+    """
+    rows = session.scalars(select(Repo).where(
+        Repo.classified_by.is_(None),
+        Repo.source != "benchmark",
+    ).order_by(Repo.id)).all()
+    hits = []
+    for repo in rows:
+        finding = too_little_to_judge(repo)
+        if finding is not None:
+            hits.append((repo, finding))
+    return hits
+
+
+def settle_thin(dry_run: bool = typer.Option(False, "--dry-run", help="List the rows; change nothing.")):
+    """Mark unjudged repos with too little written down to judge as NOTHING_TO_READ (decision 26).
+
+    They leave every queue and stay off the site. A later fetch that finds a real
+    README, description or topics puts them back in the classify queue.
+    """
+    init_db()
+    now = utcnow()
+    with get_session() as s:
+        hits = find_unjudged_thin(s)
+        for repo, finding in hits[:20]:
+            console.print(f"  {repo.full_name}  [dim]{finding.evidence}[/dim]", highlight=False)
+        if len(hits) > 20:
+            console.print(f"  ... and {len(hits) - 20} more")
+        if not dry_run:
+            for repo, finding in hits:
+                result = nothing_to_read_result(repo)
+                repo.status = result.status.value
+                repo.classified_by = result.classified_by
+                repo.reason = result.reason
+                repo.confidence = None
+                repo.prompt_version = None
+                repo.analyzed_at = now
+                repo.last_error = None
+        else:
+            s.rollback()
+    console.print(f"{len(hits)} rows {'would be' if dry_run else 'were'} marked too little to judge.")
+
+
 def register(app: typer.Typer) -> None:
     app.command("fetch")(fetch)
     app.command("refresh")(refresh)
     app.command("repair-dead", hidden=True)(repair_dead)
+    app.command("repair-kinds", hidden=True)(repair_kinds)
+    app.command("settle-thin", hidden=True)(settle_thin)

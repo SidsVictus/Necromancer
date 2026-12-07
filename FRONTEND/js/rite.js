@@ -255,7 +255,7 @@
           statusSpan(r)
         ));
       });
-      lines.push(BLANK, outLine(N.esc('  ' + rows.length + ' found — ranked by what they do, not by stars'), 't-dim'));
+      lines.push(BLANK, outLine(N.esc('  ' + rows.length + ' found, ranked by what they do and not by stars'), 't-dim'));
     } else {
       lines.push(outLine('  nothing in this small sample answers that', 't-dim'));
     }
@@ -464,7 +464,7 @@
       var counters = [];
       var notes = {
         judged: isNum(L.judged) && isNum(L.exhumed) && L.exhumed ? fmtPct(pct(L.judged, L.exhumed)) + ' of everything so far' : null,
-        awaiting: isNum(L.awaiting) && isNum(L.exhumed) && L.exhumed ? fmtPct(pct(L.awaiting, L.exhumed)) + ' of everything so far — reading takes time' : null,
+        awaiting: isNum(L.awaiting) && isNum(L.exhumed) && L.exhumed ? fmtPct(pct(L.awaiting, L.exhumed)) + ' of everything so far, because reading takes time' : null,
         languages: languageNote(L.byLanguage)
       };
       slice(figs.querySelectorAll('[data-figure]')).forEach(function (cell) {
@@ -510,7 +510,7 @@
       });
       if (html) {
         any = true;
-        if (tinyNote) html += '<p class="ledger__foot reveal"><span class="ledger__foot-text"><span class="ledger__foot-mark" aria-hidden="true">*</span> Under 1% of the total — drawn wider than it really is so that you can see it. Everything else is to scale.</span></p>';
+        if (tinyNote) html += '<p class="ledger__foot reveal"><span class="ledger__foot-text"><span class="ledger__foot-mark" aria-hidden="true">*</span> Under 1% of the total, drawn wider than it really is so that you can see it. Everything else is to scale.</span></p>';
         bars.innerHTML = html;
         bars.hidden = false;
         if (!bars.hasAttribute('data-hover')) { bars.setAttribute('data-hover', ''); initBarHover(bars); }
@@ -522,7 +522,7 @@
       var date = L.snapshot ? N.fmt.date(L.snapshot) : '';
       if (!any) caption.textContent = 'No figures in this copy of the ledger';
       else if (N.data.source === 'corpus' || fromApi) caption.textContent = date ? 'Last counted ' + date : 'Counted from everything dug up so far';
-      else caption.textContent = 'Numbers from an early test run' + (date ? ' — ' + date : '');
+      else caption.textContent = 'Numbers from an early test run' + (date ? ', ' + date : '');
     }
   }
 

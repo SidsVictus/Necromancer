@@ -693,6 +693,8 @@ def build_form(draw: dict) -> str:
     }
     # "<" written as < keeps "</script>" or "<!--" in a README from ending the block.
     payload = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
+    # The form shows no em or en dashes; a hyphen keeps the evidence readable.
+    payload = payload.translate({0x2012: "-", 0x2013: "-", 0x2014: "-", 0x2015: "-"})
     rubric_html = "".join(
         f"<tr><td class='lab'>{i}. {html.escape(name)}</td><td class='bin'>{html.escape(binary)}</td>"
         f"<td>{html.escape(desc)}</td></tr>"
