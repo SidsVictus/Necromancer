@@ -1,0 +1,324 @@
+"""Trial intake: bring new repos into the database every hour, to test Bolt and the trial classifier on them.
+
+    python tools/checks/trial_intake.py run --hours 12
+    python tools/checks/trial_intake.py run --hours 12 --census 500 --sampler-step 3
+    python tools/checks/trial_intake.py status
+
+What one hour does:
+  1. Census repos. Random pages of GitHub's list of every public repo (GET /repositories?since=), the v4
+     sieve on GitHub's own facts (fork, mirror, archived, disabled or locked, empty, no README, kind rules
+     that need no README), then the project's full fetch for the survivors. They are added as UNKNOWN rows
+     with source "census-trial". These are mostly repos with no stars, the kind the census will be full of.
+     The very first hour also brings in the survivors of the 10,000 random repos already looked up in
+     step M2 (data/census_probe), so the first batch is large.
+  2. Sampler repos. The project's own `necromancer fetch` for the five main languages, a few more repos per
+     language, stars and push cell each hour (10 to 5,000 stars, like the rest of the database).
+
+Every repo added is written to data/trial/intake/added.jsonl with its hour and source, so a test knows
+exactly which repos are new and a classifier never trains on them. Nothing is classified here.
+Stop: create data/trial/intake/STOP, or let --hours run out. Starting again carries on (pages already
+read are not read again, repos already stored are skipped).
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import ctypes
+import json
+import os
+import random
+import sqlite3
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(HERE))
+
+import measure_census as mc  # noqa: E402  (reuses the M2 query, facts parser and sieve rules)
+
+OUT = ROOT / "data" / "trial" / "intake"
+DB_PATH = ROOT / "data" / "necromancer.db"
+PROBE = ROOT / "data" / "census_probe"
+MAIN_LANGUAGES = "Go,TypeScript,Rust,Python,JavaScript"
+SOURCE = "census-trial"
+STRATUM = "census-random"
+NECROMANCER = Path(sys.executable).parent / "Scripts" / "necromancer.exe"
+
+
+def now_utc() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def stamp(dt: datetime | None = None) -> str:
+    return (dt or now_utc()).isoformat(timespec="seconds")
+
+
+def log(msg: str) -> None:
+    print(f"{datetime.now().strftime('%H:%M:%S')} {msg}", flush=True)
+
+
+def keep_awake(on: bool) -> None:
+    if sys.platform == "win32":
+        try:
+            ctypes.windll.kernel32.SetThreadExecutionState(0x80000001 if on else 0x80000000)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def db_query(sql: str, params: tuple = ()) -> list[tuple]:
+    for attempt in range(10):
+        try:
+            con = sqlite3.connect(f"file:{DB_PATH.as_posix()}?mode=ro", uri=True, timeout=30)
+            try:
+                return con.execute(sql, params).fetchall()
+            finally:
+                con.close()
+        except sqlite3.OperationalError:
+            time.sleep(3 * (attempt + 1))
+    raise RuntimeError("database stayed locked")
+
+
+def load_state() -> dict:
+    path = OUT / "state.json"
+    if path.exists():
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            pass
+    return {"hours_done": 0, "probe_seeded": False, "sampler_per_cell": None}
+
+
+def save_state(state: dict) -> None:
+    (OUT / "state.json").write_text(json.dumps(state, indent=1), encoding="utf-8")
+
+
+def record(rows: list[dict]) -> None:
+    mc.append_jsonl(OUT / "added.jsonl", rows)
+
+
+# ---------------------------------------------------------------------------
+# Census repos
+# ---------------------------------------------------------------------------
+
+async def cheap_facts(gql, node_ids: list[str]) -> list[dict]:
+    """GitHub's own facts for the sieve, 40 repos a query (the M2 query)."""
+    from necromancer.github.graphql_client import GraphQLError
+
+    out: list[dict] = []
+
+    async def look_up(ids: list[str], tries: int = 0) -> list[dict]:
+        try:
+            body = await gql.query(mc.GQL, {"ids": ids})
+        except GraphQLError:
+            if len(ids) > 1:
+                half = len(ids) // 2
+                return await look_up(ids[:half]) + await look_up(ids[half:])
+            if tries < 2:
+                await asyncio.sleep(10 * (tries + 1))
+                return await look_up(ids, tries + 1)
+            return [{"node_id": ids[0], "found": None}]
+        nodes = ((body.get("data") or {}).get("nodes")) or [None] * len(ids)
+        return [mc.facts_from_node(n) if n else {"node_id": nid, "found": False} for nid, n in zip(ids, nodes)]
+
+    for i in range(0, len(node_ids), 40):
+        out.extend(await look_up(node_ids[i:i + 40]))
+    return out
+
+
+def survives(facts: dict) -> bool:
+    return bool(facts.get("found")) and not any(hit for _, hit in mc.sieve_rules(facts, "github"))
+
+
+async def store_full(gql, survivors: list[dict], known: set[int], hour: int, how: str) -> int:
+    """The project's full fetch for the survivors, added as new UNKNOWN rows. Returns how many were added."""
+    from necromancer.db.session import get_session
+    from necromancer.github.store import new_repo, utcnow
+
+    added = 0
+    for i in range(0, len(survivors), 10):
+        batch = [f for f in survivors[i:i + 10] if f.get("github_id") not in known]
+        if not batch:
+            continue
+        targets = []
+        for f in batch:
+            owner, _, name = (f.get("full_name") or "").partition("/")
+            targets.append((owner, name, f.get("language")))
+        results = await gql.fetch_many(targets)
+        now, rows = utcnow(), []
+        with get_session() as s:
+            for f, data in zip(batch, results):
+                if not data:
+                    continue
+                gid = data.get("github_id")
+                if gid != f.get("github_id") or gid in known or data.get("is_fork") or data.get("archived"):
+                    continue
+                s.add(new_repo(data, stratum=STRATUM, source=SOURCE, now=now))
+                known.add(gid)
+                added += 1
+                rows.append({"repo": data.get("full_name"), "github_id": gid, "source": SOURCE, "hour": hour,
+                             "how": how, "stars": data.get("stars"), "added_utc": stamp()})
+        record(rows)
+    return added
+
+
+async def seed_from_probe(gql, known: set[int], hour: int) -> int:
+    facts = [f for f in mc.read_jsonl(PROBE / "github.jsonl") if f.get("found")]
+    keep = [f for f in facts if survives(f) and f.get("github_id") not in known]
+    log(f"census: {len(keep):,} survivors of the M2 sample still to bring in")
+    return await store_full(gql, keep, known, hour, "M2 sample")
+
+
+async def census_hour(gh, gql, known: set[int], hour: int, target: int, max_pages: int, max_id: int) -> dict:
+    pages_path = OUT / "pages.jsonl"
+    read = {p["since"] for p in mc.read_jsonl(pages_path)} | {p["since"] for p in mc.read_jsonl(PROBE / "pages.jsonl")}
+    rng = random.Random(f"necromancer-intake-{hour}-{time.time_ns()}")
+    seen = kept = added = pages = 0
+    while added < target and pages < max_pages:
+        since = rng.randint(1, max_id)
+        if since in read:
+            continue
+        items = (await gh.request("GET", "/repositories", params={"since": since})).json()
+        pages += 1
+        read.add(since)
+        mc.append_jsonl(pages_path, [{"since": since, "n": len(items), "hour": hour, "utc": stamp()}])
+        node_ids = [it["node_id"] for it in items if it.get("node_id") and not it.get("fork") and it.get("id") not in known]
+        seen += len(items)
+        facts = await cheap_facts(gql, node_ids)
+        survivors = [f for f in facts if survives(f)]
+        kept += len(survivors)
+        added += await store_full(gql, survivors, known, hour, "random page")
+    return {"pages": pages, "listed": seen, "passed_sieve": kept, "added": added}
+
+
+# ---------------------------------------------------------------------------
+# Sampler repos
+# ---------------------------------------------------------------------------
+
+def sampler_hour(per_cell: int, hour: int, log_fh) -> int:
+    started = now_utc()
+    started_sql = started.strftime("%Y-%m-%d %H:%M:%S")
+    cmd = [str(NECROMANCER), "fetch", "--languages", MAIN_LANGUAGES, "--per-cell", str(per_cell)]
+    log(f"sampler: necromancer fetch, {per_cell} per cell")
+    proc = subprocess.run(cmd, cwd=ROOT, stdout=log_fh, stderr=subprocess.STDOUT, timeout=3000,
+                          env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    rows = db_query("select full_name, github_id, stars from repos where source = 'sampler' and fetched_at >= ?",
+                    (started_sql,))
+    record([{"repo": n, "github_id": g, "source": "sampler", "hour": hour, "how": f"fetch per-cell {per_cell}",
+             "stars": st, "added_utc": stamp()} for n, g, st in rows])
+    if proc.returncode != 0:
+        log(f"sampler: fetch ended with code {proc.returncode} (see the log above)")
+    return len(rows)
+
+
+# ---------------------------------------------------------------------------
+# run / status
+# ---------------------------------------------------------------------------
+
+async def run_cmd(args) -> int:
+    from necromancer.github.client import GitHubClient, RateLimitError, TokenRejectedError
+    from necromancer.github.graphql_client import GraphQLClient
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    stop = OUT / "STOP"
+    if stop.exists():
+        stop.unlink()
+        log("removed an old STOP file")
+    state = load_state()
+    if state.get("sampler_per_cell") is None:
+        top = db_query("select max(c) from (select count(*) c from repos where source = 'sampler' "
+                       "and sample_stratum is not null group by sample_stratum)")[0][0] or 10
+        state["sampler_per_cell"] = int(top)
+    max_id = int(json.loads((PROBE / "run.json").read_text(encoding="utf-8"))["max_id"])
+    keep_awake(True)
+    started = time.time()
+    log(f"intake for {args.hours} hours: {args.census} census repos and sampler step {args.sampler_step} an hour")
+    sampler_log = (OUT / "sampler.log").open("a", encoding="utf-8")
+    try:
+        for k in range(int(args.hours)):
+            hour_start = started + k * 3600
+            if time.time() < hour_start:
+                while time.time() < hour_start:
+                    if stop.exists():
+                        log("STOP file found")
+                        return 0
+                    await asyncio.sleep(min(30, hour_start - time.time()))
+            if stop.exists():
+                log("STOP file found")
+                return 0
+            hour = state["hours_done"] + 1
+            known = {g for (g,) in db_query("select github_id from repos")}
+            gh, gql = GitHubClient(), GraphQLClient(min_interval=0.5)
+            summary = {"hour": hour, "start_utc": stamp()}
+            try:
+                if not state.get("probe_seeded"):
+                    summary["m2_sample_added"] = await seed_from_probe(gql, known, hour)
+                    state["probe_seeded"] = True
+                    save_state(state)
+                summary["census"] = await census_hour(gh, gql, known, hour, args.census, args.max_pages, max_id)
+            except TokenRejectedError:
+                log("GitHub refused the project's token (401). Put a fresh one in .env; stopping.")
+                return 2
+            except RateLimitError as exc:
+                log(f"GitHub rate limit: {exc}; trying again next hour")
+            finally:
+                await gh.close()
+                await gql.close()
+            state["sampler_per_cell"] += args.sampler_step
+            summary["sampler_added"] = sampler_hour(state["sampler_per_cell"], hour, sampler_log)
+            state["hours_done"] = hour
+            save_state(state)
+            summary["end_utc"] = stamp()
+            mc.append_jsonl(OUT / "hours.jsonl", [summary])
+            log(f"hour {hour} done: {json.dumps(summary)}")
+    finally:
+        sampler_log.close()
+        keep_awake(False)
+    log("hours reached")
+    return 0
+
+
+def status_cmd(_args) -> int:
+    added = mc.read_jsonl(OUT / "added.jsonl")
+    if not added:
+        print("nothing added yet")
+        return 0
+    names = [r["repo"] for r in added]
+    judged = {}
+    for i in range(0, len(names), 500):
+        chunk = names[i:i + 500]
+        q = ",".join("?" * len(chunk))
+        for n, st, by in db_query(f"select full_name, status, classified_by from repos where full_name in ({q})", tuple(chunk)):
+            judged[n] = (st, by)
+    by_hour: dict[tuple, list] = {}
+    for r in added:
+        by_hour.setdefault((r["hour"], r["source"]), []).append(r["repo"])
+    print("hour  source         added  judged")
+    for (h, src), reps in sorted(by_hour.items()):
+        done = sum(1 for n in reps if judged.get(n, (None, None))[1])
+        print(f"{h:>4}  {src:<13} {len(reps):>6}  {done:>6}")
+    print(f"total {len(added):,} added, {sum(1 for n in names if judged.get(n, (None, None))[1]):,} judged")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    run = sub.add_parser("run", help="bring repos in every hour")
+    run.add_argument("--hours", type=float, default=12)
+    run.add_argument("--census", type=int, default=500, help="census repos to add each hour (after the sieve)")
+    run.add_argument("--max-pages", type=int, default=60, help="most pages of GitHub's list to read in an hour")
+    run.add_argument("--sampler-step", type=int, default=3, help="extra repos per sampler cell each hour")
+    sub.add_parser("status", help="what came in, and how much of it has been judged")
+    args = ap.parse_args()
+    if args.cmd == "run":
+        return asyncio.run(run_cmd(args))
+    return status_cmd(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

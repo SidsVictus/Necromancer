@@ -1,0 +1,884 @@
+{
+ "_about": "Hand-written epitaph, excerpt and keywords from the first sample site, keyed by full_name. The exporter uses them in place of the generated text for the same repos.",
+ "repos": {
+  "38/pyd4": {
+   "epitaph": "Reads D4 coverage files from Python, such as mean depth over a genomic region.",
+   "excerpt": "This python module allows python read D4 file. Install through pip is recommended: pip install pyd4. Usage by example: open a D4File, print the chromosome list, get the mean coverage for a region, or get the depth distribution histogram for a chromosome.",
+   "keywords": [
+    "d4",
+    "genomics",
+    "coverage",
+    "depth",
+    "bioinformatics",
+    "sequencing",
+    "chromosome",
+    "python",
+    "binding"
+   ]
+  },
+  "adrg/xdg": {
+   "epitaph": "Finds the standard XDG directories for config, data and cache files in Go.",
+   "excerpt": "Provides an implementation of the XDG Base Directory Specification. The specification defines a set of standard paths for storing application files, including data and configuration files. The package also includes the locations of well known user directories.",
+   "keywords": [
+    "xdg",
+    "config",
+    "directories",
+    "paths",
+    "cache",
+    "dotfiles",
+    "cross-platform",
+    "settings",
+    "folders",
+    "home"
+   ]
+  },
+  "algolia/react-element-to-jsx-string": {
+   "epitaph": "Turns a React element into the matching JSX string, for tests and the like.",
+   "excerpt": "Turn a ReactElement into the corresponding JSX string. Useful for unit testing and any other need you may think of. Supports nesting and deep nesting.",
+   "keywords": [
+    "react",
+    "jsx",
+    "string",
+    "element",
+    "serialize",
+    "testing",
+    "snapshot",
+    "format",
+    "render"
+   ]
+  },
+  "bpmn-io/vs-code-bpmn-io": {
+   "epitaph": "Views and edits BPMN diagrams inside VS Code.",
+   "excerpt": "View and edit BPMN diagrams in VSCode. Powered by bpmn.io tools. Features: view and edit BPMN files, save changes to your local file, undo/redo and other keyboard shortcuts, create from empty .bpmn files.",
+   "keywords": [
+    "bpmn",
+    "diagram",
+    "diagrams",
+    "workflow",
+    "process",
+    "modeling",
+    "vscode",
+    "editor",
+    "extension",
+    "business"
+   ]
+  },
+  "danielroe/sanity-typed-queries": {
+   "epitaph": "Builds typed Sanity schemas and GROQ queries for TypeScript and JavaScript.",
+   "excerpt": "A typed query generator for Sanity. A zero-dependency schema generator and query builder that is fully-typed and works in JavaScript and TypeScript. Sanity documentation appears as you type.",
+   "keywords": [
+    "sanity",
+    "groq",
+    "query",
+    "builder",
+    "schema",
+    "typescript",
+    "types",
+    "cms",
+    "typed"
+   ]
+  },
+  "DCjanus/cang-jie": {
+   "epitaph": "Adds Chinese tokenization to the Tantivy search engine, backed by jieba-rs.",
+   "excerpt": "cang-jie: Chinese tokenizer integration for Tantivy, backed by jieba-rs. Register the CANG_JIE tokenizer on a text field in your Tantivy schema to index and search Chinese text.",
+   "keywords": [
+    "chinese",
+    "tokenizer",
+    "search",
+    "full-text",
+    "tantivy",
+    "index",
+    "text",
+    "segmentation",
+    "words"
+   ]
+  },
+  "erwindon/SaltGUI": {
+   "epitaph": "A web interface for managing a SaltStack server and its minions.",
+   "excerpt": "SaltGUI is an open source web interface for managing a SaltStack server and its minions. Built using plain ES2021 and implemented as a wrapper around the rest_cherrypy server, a.k.a. salt-api.",
+   "keywords": [
+    "saltstack",
+    "salt",
+    "infrastructure",
+    "configuration",
+    "management",
+    "web",
+    "gui",
+    "servers",
+    "devops",
+    "admin"
+   ]
+  },
+  "ezrosent/frawk": {
+   "epitaph": "A small awk-like language for writing short programs that process text.",
+   "excerpt": "frawk is a small programming language for writing short programs processing textual data. Its author notes that he has had less time for it lately, and that CSV support is now a much more common feature in awk than when the project started.",
+   "keywords": [
+    "awk",
+    "text",
+    "processing",
+    "columns",
+    "csv",
+    "tsv",
+    "fast",
+    "stream",
+    "filter",
+    "scripting",
+    "shell"
+   ]
+  },
+  "goutamgmb/deep-rep": {
+   "epitaph": "Research code for multi-frame image super-resolution and denoising (ICCV 2021).",
+   "excerpt": "Official implementation of Deep Reparametrization of Multi-Frame Super-Resolution and Denoising. Goutam Bhat, Martin Danelljan, Fisher Yu, Luc Van Gool, and Radu Timofte. ICCV 2021 oral.",
+   "keywords": [
+    "super-resolution",
+    "denoising",
+    "images",
+    "image",
+    "photo",
+    "burst",
+    "deep-learning",
+    "upscale",
+    "noise",
+    "research"
+   ]
+  },
+  "ihexxa/quickshare": {
+   "epitaph": "Shares files and folders between devices through the browser.",
+   "excerpt": "Quick and simple file sharing between different devices. Features: uploading, downloading, creating, deleting and moving files and folders; fuzzy searching files and folders; resumable uploading and downloading; managing files and folders in the browser.",
+   "keywords": [
+    "file",
+    "sharing",
+    "share",
+    "upload",
+    "download",
+    "transfer",
+    "devices",
+    "self-hosted",
+    "folder",
+    "drive"
+   ]
+  },
+  "JakubOnderka/ip_network_table": {
+   "epitaph": "Stores IPv4 and IPv6 network prefixes and looks them up quickly.",
+   "excerpt": "IPv4 and IPv6 network fast lookup table. This crate provides storage and retrieval of IPv4 and IPv6 network prefixes. It uses the ip_network crate and a fork of treebitmap as backend, for fast lookup times and a small memory footprint.",
+   "keywords": [
+    "ip",
+    "ipv4",
+    "ipv6",
+    "network",
+    "prefix",
+    "lookup",
+    "routing",
+    "cidr",
+    "subnet",
+    "table",
+    "fast"
+   ]
+  },
+  "janitor-team/janitor": {
+   "epitaph": "A platform for running large-scale automated code improvements on silver-platter.",
+   "excerpt": "This repository contains the setup for a \"Janitor\" bot. This is basically a platform for managing large-scale automated code improvements on top of silver-platter. There are currently several instances of the Janitor running, such as the Debian Janitor.",
+   "keywords": [
+    "automation",
+    "automate",
+    "codemod",
+    "bot",
+    "debian",
+    "pull",
+    "requests",
+    "repos",
+    "bulk",
+    "maintenance",
+    "lint"
+   ]
+  },
+  "jannikmi/extremitypathfinder": {
+   "epitaph": "Computes shortest paths through 2D polygon or grid maps using visibility graphs.",
+   "excerpt": "Python package for fast geometric shortest path computation in 2D multi-polygon or grid environments based on visibility graphs.",
+   "keywords": [
+    "pathfinding",
+    "shortest",
+    "path",
+    "navigation",
+    "polygon",
+    "grid",
+    "geometry",
+    "graph",
+    "visibility",
+    "maps",
+    "astar",
+    "routing"
+   ]
+  },
+  "jannikmi/multivar_horner": {
+   "epitaph": "Evaluates multivariate polynomials efficiently using a Horner scheme.",
+   "excerpt": "multivar_horner is a python package implementing a multivariate Horner scheme (\"Horner's method\", \"Horner's rule\") for efficiently evaluating multivariate polynomials.",
+   "keywords": [
+    "polynomial",
+    "polynomials",
+    "horner",
+    "math",
+    "evaluation",
+    "multivariate",
+    "factorization",
+    "numerical",
+    "algebra"
+   ]
+  },
+  "jelmer/silver-platter": {
+   "epitaph": "Applies scripted code changes to remote repositories and opens merge proposals.",
+   "excerpt": "Silver-Platter makes it possible to contribute automatable changes to source code in a version control system (codemods). It creates a local checkout of a remote repository, makes user-specified changes, publishes them on the hosting site and then creates a pull request.",
+   "keywords": [
+    "codemod",
+    "pull",
+    "requests",
+    "merge",
+    "automate",
+    "automation",
+    "refactor",
+    "git",
+    "repos",
+    "vcs",
+    "bulk"
+   ]
+  },
+  "JohannesBuchner/nway": {
+   "epitaph": "Matches sources across many astronomical catalogues using Bayesian inference.",
+   "excerpt": "nway is a source cross-matching tool for arbitrarily many astronomical catalogues. In astrophysics, a common task is to assemble multi-wavelength information about individual sources. This is done by taking the detections of sources in the sky from a catalogue of one wavelength and matching it to another.",
+   "keywords": [
+    "astronomy",
+    "astrophysics",
+    "catalogue",
+    "catalog",
+    "cross-match",
+    "matching",
+    "bayesian",
+    "sky",
+    "sources",
+    "wavelength",
+    "science"
+   ]
+  },
+  "lydell/json-stringify-pretty-compact": {
+   "epitaph": "Formats JSON halfway between JSON.stringify's compact and indented output.",
+   "excerpt": "The output of JSON.stringify comes in two flavors: compact and pretty. The former is usually too compact to be read by humans, while the latter sometimes is too spacious. This module trades performance for a compromise between the two.",
+   "keywords": [
+    "json",
+    "stringify",
+    "format",
+    "formatting",
+    "pretty",
+    "print",
+    "compact",
+    "serialize",
+    "readable",
+    "indent"
+   ]
+  },
+  "marigold-ui/marigold": {
+   "epitaph": "A React design system built on react-aria and Tailwind CSS.",
+   "excerpt": "React implementation of the Marigold Design System based on react-aria and Tailwind CSS. Check out the latest release notes, or get started in the Marigold documentation.",
+   "keywords": [
+    "react",
+    "design-system",
+    "components",
+    "ui",
+    "accessibility",
+    "a11y",
+    "tailwind",
+    "aria",
+    "tokens",
+    "frontend"
+   ]
+  },
+  "Mastermindzh/react-cookie-consent": {
+   "epitaph": "Shows a customizable cookie consent bar in React applications.",
+   "excerpt": "A small, simple and customizable cookie consent bar for use in React applications. Read or reset the cookie value in your own code, and restyle the bar through props.",
+   "keywords": [
+    "cookie",
+    "cookies",
+    "consent",
+    "gdpr",
+    "banner",
+    "privacy",
+    "react",
+    "bar",
+    "notice"
+   ]
+  },
+  "mbraak/django-file-form": {
+   "epitaph": "Adds ajax file uploads to Django forms without changing the form code.",
+   "excerpt": "Django-file-form helps you to write forms with a pretty ajax upload. You can easily add an ajax file-upload to a form. The ajax upload works the same as an html upload, so you don't have to change your code. Supports single and multiple file upload.",
+   "keywords": [
+    "django",
+    "upload",
+    "uploads",
+    "file",
+    "ajax",
+    "forms",
+    "form",
+    "s3",
+    "python",
+    "web"
+   ]
+  },
+  "mbraak/django-mptt-admin": {
+   "epitaph": "Provides a Django admin interface for django-mptt tree models.",
+   "excerpt": "Django-mptt-admin provides a nice Django Admin interface for django-mptt models. Documentation and an example project are available.",
+   "keywords": [
+    "django",
+    "admin",
+    "tree",
+    "mptt",
+    "hierarchy",
+    "nested",
+    "models",
+    "python",
+    "web",
+    "categories"
+   ]
+  },
+  "meriyah/meriyah": {
+   "epitaph": "Parses JavaScript into an ESTree syntax tree, following the ECMAScript spec.",
+   "excerpt": "100% compliant, self-hosted javascript parser with high focus on both performance and stability. Conforms to the standard ECMAScript 2024 (ECMA-262 15th Edition) language specification. JSX support via option \"jsx\". Does not support TypeScript or Flow syntax.",
+   "keywords": [
+    "parser",
+    "javascript",
+    "ast",
+    "estree",
+    "ecmascript",
+    "parse",
+    "syntax",
+    "jsx",
+    "compiler",
+    "acorn"
+   ]
+  },
+  "messense/jieba-rs": {
+   "epitaph": "Segments Chinese text into words: the Jieba algorithm implemented in Rust.",
+   "excerpt": "The Jieba Chinese Word Segmentation Implemented in Rust. Installation: add jieba-rs to your Cargo.toml and you are good to go. Create a Jieba instance and call cut on a sentence to get its words.",
+   "keywords": [
+    "chinese",
+    "segmentation",
+    "words",
+    "text",
+    "nlp",
+    "tokenizer",
+    "jieba",
+    "split",
+    "language"
+   ]
+  },
+  "mherkazandjian/fastgrab": {
+   "epitaph": "Captures the screen at high frame rates and returns each frame as a numpy array.",
+   "excerpt": "Fastgrab is an opensource high frame rate screen capture package. A typical capture frame rate at a resolution of 1080p on a modern machine is ~60 fps. The default behavior is to provide the user with the image as a numpy array.",
+   "keywords": [
+    "screenshot",
+    "screen",
+    "capture",
+    "recording",
+    "recorder",
+    "numpy",
+    "frames",
+    "fast",
+    "image",
+    "grab"
+   ]
+  },
+  "mikeflynn/go-alexa": {
+   "epitaph": "A Go toolset for building Amazon Alexa skills.",
+   "excerpt": "go-alexa: A Go toolset for creating Amazon Alexa Skills. A collection of Amazon Echo / Alexa tools for Go development. Amazon has supplied packages for Java and Node.js.",
+   "keywords": [
+    "alexa",
+    "echo",
+    "voice",
+    "assistant",
+    "skills",
+    "amazon",
+    "speech",
+    "go"
+   ]
+  },
+  "MontrealCorpusTools/PolyglotDB": {
+   "epitaph": "Stores, queries and phonetically analyses large speech corpora.",
+   "excerpt": "PolyglotDB is a Python package for storing, phonetically analyzing, and querying speech corpora. It can be used with corpora of any size, and is built to scale to very large corpora. It constructs a \"polyglot\" NoSQL database mirroring the structure of phonetic data.",
+   "keywords": [
+    "speech",
+    "phonetics",
+    "linguistics",
+    "corpus",
+    "corpora",
+    "acoustics",
+    "audio",
+    "database",
+    "language",
+    "research"
+   ]
+  },
+  "mpmath/mpmath": {
+   "epitaph": "Does floating-point arithmetic to arbitrary precision in Python.",
+   "excerpt": "A Python library for arbitrary-precision floating-point arithmetic. Main author: Fredrik Johansson. Mpmath is free software released under the New BSD License.",
+   "keywords": [
+    "math",
+    "arbitrary-precision",
+    "arbitrary",
+    "precision",
+    "floating-point",
+    "float",
+    "decimal",
+    "bignum",
+    "numerical",
+    "integration",
+    "complex",
+    "calculus"
+   ]
+  },
+  "nestjs/bull": {
+   "epitaph": "Wires Bull and BullMQ job queues into the Nest framework.",
+   "excerpt": "Monorepo containing Nest modules for Bull and BullMQ packages. Install @nestjs/bull with bull, or @nestjs/bullmq with bullmq.",
+   "keywords": [
+    "queue",
+    "job",
+    "jobs",
+    "background",
+    "worker",
+    "nestjs",
+    "nest",
+    "node",
+    "bull",
+    "redis",
+    "task"
+   ]
+  },
+  "newrelic/nrjmx": {
+   "epitaph": "A command-line tool that reads MBeans and metrics from a JMX server.",
+   "excerpt": "A tool for extracting data out of any application exposing a JMX interface. It also provides support for golang: starting from v2 you can call nrjmx from Go applications by using the gojmx module.",
+   "keywords": [
+    "jmx",
+    "java",
+    "jvm",
+    "metrics",
+    "monitoring",
+    "mbeans",
+    "cli",
+    "observability"
+   ]
+  },
+  "notmorpheus/DDoS_Processor": {
+   "epitaph": "Detects and mitigates DDoS traffic with eBPF and XDP, using a count-min sketch.",
+   "excerpt": "A Distributed Denial of Service Detector and mitigator based on Extended Berkeley Packet Filters (eBPF) and Xpress Data Path (XDP). The program solves the problem of approximate heavy hitters using probabilistic counting, through a Count-Min Sketch.",
+   "keywords": [
+    "ddos",
+    "network",
+    "traffic",
+    "ebpf",
+    "xdp",
+    "packets",
+    "security",
+    "firewall",
+    "detection",
+    "linux",
+    "mitigation"
+   ]
+  },
+  "open-dis/open-dis-javascript": {
+   "epitaph": "Decodes IEEE 1278.1 DIS simulation messages into JavaScript objects.",
+   "excerpt": "A Javascript implementation of DIS that decodes IEEE 1278.1 binary data format messages and turns them into Javascript objects. Intended to be used on the client side with a websocket receiving data. Includes simple coordinate system transforms.",
+   "keywords": [
+    "dis",
+    "simulation",
+    "protocol",
+    "binary",
+    "decode",
+    "ieee",
+    "websocket",
+    "network",
+    "messages",
+    "parser"
+   ]
+  },
+  "open-source-cooperative/keyring-rs": {
+   "epitaph": "Stores and retrieves secrets in the operating system's native credential store.",
+   "excerpt": "This crate provides a simple wrapper library for the Rust keyring ecosystem. It gives your application the ability to set, get, and delete both plain-text and binary secrets in the native secure stores on Mac, Windows, and *nix operating systems.",
+   "keywords": [
+    "keyring",
+    "passwords",
+    "password",
+    "secrets",
+    "credentials",
+    "keychain",
+    "os",
+    "security",
+    "storage"
+   ]
+  },
+  "palantir/go-githubapp": {
+   "epitaph": "A Go library for building GitHub Apps and services that handle webhooks.",
+   "excerpt": "A library for building GitHub Apps and other services that handle GitHub webhooks. The library provides an http.Handler implementation that dispatches webhook events to the correct place, removing boilerplate and letting you focus on the logic of your application.",
+   "keywords": [
+    "github",
+    "webhooks",
+    "app",
+    "bot",
+    "pull",
+    "requests",
+    "automation",
+    "go",
+    "http",
+    "oauth"
+   ]
+  },
+  "PECOS-packages/PECOS": {
+   "epitaph": "Simulates and evaluates quantum error-correction protocols.",
+   "excerpt": "PECOS (Performance Estimator of Codes On Surfaces) is a framework/library for exploring, developing, and evaluating quantum error correction protocols and hybrid quantum-classical programs. Quantum error correcting since 2014.",
+   "keywords": [
+    "quantum",
+    "error-correction",
+    "qec",
+    "simulation",
+    "simulator",
+    "stabilizer",
+    "circuits",
+    "physics",
+    "qubits",
+    "computing"
+   ]
+  },
+  "pietheinstrengholt/rssmonster": {
+   "epitaph": "A self-hosted RSS reader with folders, search and a three-pane layout.",
+   "excerpt": "RSSMonster: a modern, self-hosted RSS reader. It treats your feeds as a stream of signals rather than a pile of unread items. Keep the familiar feed inbox, then use organization to decide what deserves attention.",
+   "keywords": [
+    "rss",
+    "feeds",
+    "reader",
+    "news",
+    "aggregator",
+    "self-hosted",
+    "atom",
+    "reading",
+    "fever",
+    "google-reader"
+   ]
+  },
+  "polygonplanet/encoding.js": {
+   "epitaph": "Converts and detects character encodings, including Shift_JIS, in JavaScript.",
+   "excerpt": "Convert and detect character encodings in JavaScript. Supported for npm and TypeScript, as a standalone browser build, or from a CDN. The API includes detect, which detects character encoding, and convert, which converts character encoding.",
+   "keywords": [
+    "encoding",
+    "charset",
+    "character",
+    "unicode",
+    "sjis",
+    "shift-jis",
+    "japanese",
+    "detect",
+    "convert",
+    "base64",
+    "text"
+   ]
+  },
+  "rosmanov/chrome-bee": {
+   "epitaph": "Lets you edit browser text fields in an external editor of your choice.",
+   "excerpt": "Bee: Browser's External Editor Extension. Bee allows you to edit text fields in your browser using an external editor. Install a host application, then configure the extension in your browser. Supports Firefox, Chrome and Chromium on Linux, Windows and macOS.",
+   "keywords": [
+    "editor",
+    "browser",
+    "extension",
+    "text",
+    "textarea",
+    "vim",
+    "emacs",
+    "firefox",
+    "chrome",
+    "external"
+   ]
+  },
+  "sebholstein/astro-google-fonts-optimizer": {
+   "epitaph": "Inlines Google Fonts CSS into Astro pages to speed up font loading.",
+   "excerpt": "This Astro integration optimizes the performance of included Google Fonts. It downloads the CSS of a Google Fonts stylesheet and inlines it directly into the page. The project is inspired by the NextJS Google Fonts automatic optimization feature.",
+   "keywords": [
+    "astro",
+    "fonts",
+    "google-fonts",
+    "performance",
+    "css",
+    "inline",
+    "lighthouse",
+    "web",
+    "speed",
+    "loading"
+   ]
+  },
+  "sehugg/8bitworkshop": {
+   "epitaph": "A browser IDE that compiles and runs code for 8-bit computers and consoles.",
+   "excerpt": "8bitworkshop is a browser-based IDE for micro computers and consoles. It compiles or assembles your code as you type, then runs the result in a built-in emulator, all locally in your browser. Platforms include the Atari 2600, Commodore 64, NES and Game Boy.",
+   "keywords": [
+    "retro",
+    "8-bit",
+    "assembly",
+    "emulator",
+    "ide",
+    "6502",
+    "atari",
+    "nes",
+    "homebrew",
+    "games",
+    "verilog"
+   ]
+  },
+  "stackb/rules_proto": {
+   "epitaph": "Bazel rules and a Gazelle extension for building protocol buffers and gRPC.",
+   "excerpt": "Bazel starlark rules for building protocol buffers +/- gRPC. Provides rules for driving the protoc tool within a bazel workspace, a gazelle extension that generates rules based on the content of your .proto files, and example setups for a variety of languages.",
+   "keywords": [
+    "bazel",
+    "protobuf",
+    "grpc",
+    "proto",
+    "build",
+    "gazelle",
+    "protoc",
+    "codegen",
+    "monorepo"
+   ]
+  },
+  "stephenjason89/pinia-plugin-state-persistence": {
+   "epitaph": "Persists Pinia store state across sessions, to sync or async storage.",
+   "excerpt": "A Pinia plugin designed to provide state persistence capabilities for Vue applications. It enables developers to persist store states across sessions using various storage options, including synchronous and asynchronous storage mechanisms.",
+   "keywords": [
+    "pinia",
+    "vue",
+    "state",
+    "persist",
+    "persistence",
+    "storage",
+    "localstorage",
+    "store",
+    "session"
+   ]
+  },
+  "stmcginnis/gofish": {
+   "epitaph": "A Go client library for Redfish and Swordfish hardware management APIs.",
+   "excerpt": "Gofish is a Golang library for interacting with DMTF Redfish and SNIA Swordfish enabled devices. Connect to a service, then walk its chassis and other resources from Go.",
+   "keywords": [
+    "redfish",
+    "swordfish",
+    "bmc",
+    "server",
+    "hardware",
+    "management",
+    "datacenter",
+    "ipmi",
+    "storage",
+    "client"
+   ]
+  },
+  "Stranger6667/jsonschema": {
+   "epitaph": "Validates JSON documents against JSON Schema, from Rust.",
+   "excerpt": "A high-performance JSON Schema validator for Rust. Use it for one-off validation, or build a validator once and reuse it, failing on the first error or iterating over every error.",
+   "keywords": [
+    "json",
+    "schema",
+    "validation",
+    "validate",
+    "validator",
+    "jsonschema",
+    "data",
+    "check"
+   ]
+  },
+  "sweepai/bpe-qwen": {
+   "epitaph": "Tokenizes text for Qwen models with a Rust BPE core and Python bindings.",
+   "excerpt": "A BPE tokenizer for Qwen models, built with Rust and the rust-gems BPE crate. Linear-time tokenization based on the rust-gems BPE crate. Optimized pretokenization for Qwen's pretokenization pattern using a two-pass approach. Python bindings via PyO3.",
+   "keywords": [
+    "tokenizer",
+    "tokenization",
+    "bpe",
+    "qwen",
+    "llm",
+    "text",
+    "tokens",
+    "nlp",
+    "fast",
+    "rust",
+    "python"
+   ]
+  },
+  "tklauser/numcpus": {
+   "epitaph": "Reports how many CPUs a system has: online, offline, present and more.",
+   "excerpt": "Package numcpus provides information about the number of CPUs in the system. It gets the number of CPUs (online, offline, present, possible, configured or kernel maximum) on Linux, Darwin, FreeBSD, NetBSD, OpenBSD, DragonflyBSD or Solaris/Illumos systems.",
+   "keywords": [
+    "cpu",
+    "cpus",
+    "cores",
+    "processor",
+    "system",
+    "machine",
+    "hardware",
+    "linux",
+    "bsd",
+    "topology"
+   ]
+  },
+  "trungdong/prov": {
+   "epitaph": "Reads, writes and converts W3C PROV provenance records in several formats.",
+   "excerpt": "A Python implementation of the W3C PROV Data Model, with import and export in PROV-N, PROV-JSON, PROV-JSONLD, PROV-XML and PROV-O (RDF). Export to graphical formats such as PDF, PNG and SVG through Graphviz.",
+   "keywords": [
+    "provenance",
+    "prov",
+    "w3c",
+    "lineage",
+    "rdf",
+    "json",
+    "xml",
+    "graph",
+    "metadata",
+    "data",
+    "python"
+   ]
+  },
+  "UI5/typescript": {
+   "epitaph": "Tooling for writing SAPUI5 and OpenUI5 applications in TypeScript.",
+   "excerpt": "UI5-TypeScript is an npm mono-repo that contains tooling to support TypeScript in SAPUI5 and OpenUI5 projects. It can enable better IDE integration, type checks on UI5 application code, and implementing UI5 applications and controls in TypeScript.",
+   "keywords": [
+    "typescript",
+    "ui5",
+    "sapui5",
+    "openui5",
+    "sap",
+    "types",
+    "definitions",
+    "ide",
+    "tooling"
+   ]
+  },
+  "up1and/tafor": {
+   "epitaph": "Edits and monitors aviation weather messages: TAF, TREND and SIGMET.",
+   "excerpt": "A Terminal Aerodrome Forecast Encoding Software. (The README is in Chinese. It lists TAF, TREND and SIGMET message editing, monitoring with alerts, and automatic METAR and TAF storage.)",
+   "keywords": [
+    "aviation",
+    "weather",
+    "forecast",
+    "taf",
+    "sigmet",
+    "metar",
+    "meteorology",
+    "airport",
+    "aerodrome",
+    "alerts"
+   ]
+  },
+  "uutils/platform-info": {
+   "epitaph": "Reports basic facts about the running system, in the manner of uname.",
+   "excerpt": "A simple cross-platform way to get information about the currently running system. Create a PlatformInfo and read values such as sysname and nodename from it.",
+   "keywords": [
+    "platform",
+    "system",
+    "uname",
+    "os",
+    "machine",
+    "hostname",
+    "info",
+    "cross-platform",
+    "kernel",
+    "running"
+   ]
+  },
+  "versatica/protoo": {
+   "epitaph": "A small signaling framework for multi-party real-time apps on Node.js.",
+   "excerpt": "Minimalist and extensible Node.js signaling framework for multi-party Real-Time applications. It comes as two packages, protoo-server and protoo-client.",
+   "keywords": [
+    "signaling",
+    "websocket",
+    "realtime",
+    "real-time",
+    "node",
+    "rooms",
+    "peers",
+    "messaging",
+    "server",
+    "client"
+   ]
+  },
+  "vitali-fedulov/images4": {
+   "epitaph": "Finds similar and near-duplicate images in Go, with no dependencies.",
+   "excerpt": "Find similar images with Go. Resized and near duplicate image comparison. No dependencies. For search in very large image sets use imagehash2 as a fast pre-filtering step.",
+   "keywords": [
+    "images",
+    "image",
+    "similarity",
+    "duplicate",
+    "near-duplicate",
+    "dedupe",
+    "photos",
+    "hash",
+    "compare",
+    "similar"
+   ]
+  },
+  "walles/moor": {
+   "epitaph": "A terminal pager for files and pipes that works without configuration.",
+   "excerpt": "Moor is a pager. It reads and displays UTF-8 encoded text from files or pipes. moor is designed to just do the right thing without any configuration, and to be trivial to get into if you have previously been using Less. Formerly named moar.",
+   "keywords": [
+    "pager",
+    "less",
+    "terminal",
+    "console",
+    "cli",
+    "viewer",
+    "text",
+    "syntax",
+    "highlighting",
+    "more"
+   ]
+  },
+  "webpack/enhanced-resolve": {
+   "epitaph": "Resolves module paths asynchronously, like a configurable require.resolve.",
+   "excerpt": "Offers an async require.resolve function. It's highly configurable. Features: a plugin system, a custom filesystem, and sync and async node.js filesystems included.",
+   "keywords": [
+    "resolve",
+    "resolver",
+    "module",
+    "require",
+    "import",
+    "path",
+    "node",
+    "bundler",
+    "webpack",
+    "esm",
+    "commonjs"
+   ]
+  },
+  "webpack/watchpack": {
+   "epitaph": "Watches files and directories, keeping one underlying watcher per directory.",
+   "excerpt": "Wrapper library for directory and file watching. The high level API doesn't map directly to watchers. Instead a three level architecture ensures that for each directory only a single watcher exists.",
+   "keywords": [
+    "watch",
+    "watcher",
+    "files",
+    "file",
+    "folder",
+    "directory",
+    "changes",
+    "filesystem",
+    "node",
+    "events"
+   ]
+  },
+  "will-rowe/groot": {
+   "epitaph": "Profiles antibiotic resistance genes in metagenomic samples.",
+   "excerpt": "GROOT is a tool to type Antibiotic Resistance Genes (ARGs) in metagenomic samples (a.k.a. Resistome Profiling). It combines variation graph representation of gene sets with an LSH indexing scheme to allow for fast classification of metagenomic reads.",
+   "keywords": [
+    "bioinformatics",
+    "genomics",
+    "metagenomics",
+    "antibiotic",
+    "resistance",
+    "genes",
+    "dna",
+    "sequencing",
+    "alignment",
+    "biology"
+   ]
+  }
+ }
+}

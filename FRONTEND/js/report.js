@@ -33,7 +33,7 @@
   function licence(l) {
     if (l == null || l === '') return null;
     var k = String(l).trim().toLowerCase();
-    if (k === 'none') return { text: 'No licence — ask before you borrow', quiet: true };
+    if (k === 'none') return { text: 'No licence, so ask before you borrow', quiet: true };
     if (k === 'noassertion' || k === 'other') return { text: 'Licence unclear', quiet: true };
     return { text: String(l), quiet: false };
   }
@@ -226,7 +226,7 @@
       ? '<ul class="exh__tags">' + topics.map(function (t) { return '<li class="exh__tag">' + esc(t) + '</li>'; }).join('') + '</ul>'
       : '<span class="exh__quiet">None given</span>']);
     if (r.stars != null && isFinite(+r.stars)) {
-      rows.push(['Stars', '<span class="exh__stars">' + esc(N.fmt.num(+r.stars)) + '</span><span class="exh__aside">for the record — the ranking ignores it</span>']);
+      rows.push(['Stars', '<span class="exh__stars">' + esc(N.fmt.num(+r.stars)) + '</span><span class="exh__aside">for the record, the ranking ignores it</span>']);
     }
     return '<dl class="exh__facts">' + rows.map(function (row) {
       return '<div class="exh__fact"><dt>' + row[0] + '</dt><dd>' + row[1] + '</dd></div>';

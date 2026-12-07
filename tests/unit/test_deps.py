@@ -151,3 +151,41 @@ class TestParseDependencies:
     def test_invalid_content_returns_none(self):
         result = parse_dependencies("package.json", "not json")
         assert result is None
+
+
+class TestNewManifests:
+    def test_gradle_kotlin_dsl(self):
+        content = 'dependencies {\n    implementation("io.ktor:ktor-server-core:2.3.4")\n    testImplementation(kotlin("test"))\n}'
+        result = parse_dependencies("build.gradle.kts", content)
+        assert result["dependencies"] == {"io.ktor:ktor-server-core": "2.3.4"}
+
+    def test_gemfile(self):
+        content = "source 'https://rubygems.org'\ngem 'rails', '~> 7.0'\ngem \"pg\"\n"
+        result = parse_dependencies("Gemfile", content)
+        assert result["dependencies"] == {"rails": "~> 7.0", "pg": ""}
+
+    def test_package_swift(self):
+        content = '''let package = Package(
+    name: "Tool",
+    dependencies: [
+        .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.2.0"),
+    ]
+)'''
+        result = parse_dependencies("Package.swift", content)
+        assert result["name"] == "Tool"
+        assert "swift-argument-parser" in result["dependencies"]
+
+    def test_vcpkg_json(self):
+        content = '{"name": "app", "dependencies": ["fmt", {"name": "boost-asio", "version>=": "1.80"}]}'
+        result = parse_dependencies("vcpkg.json", content)
+        assert result["dependencies"] == {"fmt": "", "boost-asio": "1.80"}
+
+    def test_conanfile_txt(self):
+        content = "[requires]\nzlib/1.2.13\nfmt/10.0.0\n\n[generators]\nCMakeDeps\n"
+        result = parse_dependencies("conanfile.txt", content)
+        assert result["dependencies"] == {"zlib": "1.2.13", "fmt": "10.0.0"}
+
+    def test_pubspec(self):
+        content = "name: app\ndependencies:\n  http: ^1.0.0\n  flutter:\n    sdk: flutter\n"
+        result = parse_dependencies("pubspec.yaml", content)
+        assert result["dependencies"]["http"] == "^1.0.0"

@@ -5,6 +5,8 @@ from necromancer.utils.heuristic_filter import (
     should_skip_llm,
     _contains_deprecation_notice,
     _contains_wip_markers,
+    deprecation_notice,
+    soft_signals,
     HeuristicResult,
     SMALL_REPO_THRESHOLD,
 )
@@ -47,12 +49,55 @@ class TestDeprecationNotice:
             assert result.status != RepoStatus.DEAD or "deprecation" not in " ".join(result.reasons).lower()
 
 
+class TestLooseProseIsNotDeprecation:
+    """Bug 6.1: sentences from real READMEs that the old patterns marked DEAD."""
+
+    @pytest.mark.parametrize("text", [
+        "If wifi is available it can use that instead.",
+        "`ha_config_set_yaml` has been moved to [beta](docs/beta.md).",
+        "Tests with statements and method calls removed to help identify broken tests",
+        "PostHog, Pingdom and Datadog, replaced by one self-hosted temps binary",
+        "Development moved to Codeberg.",
+        "Use `demo` instead of `aat` when needed",
+        "It is available in both legacy (deprecated) and CSI version.",
+        "The `foo()` call is deprecated; see the changelog.",
+    ])
+    def test_ordinary_prose_passes(self, text):
+        assert deprecation_notice(text, None) is None
+
+    @pytest.mark.parametrize("text", [
+        "**This project is deprecated.** Use new-lib instead.",
+        "This repository is no longer maintained.",
+        "# daq-proc (deprecated)\n\nUse the underlying libraries instead.",
+        "Deprecated in favour of `newthing`.",
+        "> **Unmaintained**",
+        "DEPRECATED: use foo",
+        "The library has been superseded by bar.",
+        "We are no longer maintaining this project.",
+    ])
+    def test_explicit_notices_are_caught(self, text):
+        assert deprecation_notice(text, None) is not None
+
+    def test_notice_in_description(self):
+        assert deprecation_notice(None, "[DEPRECATED] Old client for the v1 API") is not None
+
+    def test_notice_far_down_the_readme_is_ignored(self):
+        readme = "# Tool\n\n" + "Prose. " * 100 + "\nThis project is deprecated."
+        assert deprecation_notice(readme, None) is None
+
+
 class TestWipMarkers:
     def test_wip_in_readme(self):
         assert _contains_wip_markers("This is a work in progress project")
         assert _contains_wip_markers("TODO: implement feature X")
         assert _contains_wip_markers("Under construction")
         assert _contains_wip_markers("Alpha version - not ready")
+
+    def test_wip_is_a_whole_word(self):
+        assert not _contains_wip_markers("Swipe left to dismiss")
+        assert not _contains_wip_markers("A to-do list app with reminders")
+        assert not _contains_wip_markers("Add items to your todo list: it syncs")
+        assert _contains_wip_markers("Status: WIP")
 
     def test_no_wip_markers(self):
         assert not _contains_wip_markers("A stable, production-ready library")
@@ -61,87 +106,48 @@ class TestWipMarkers:
 
 
 class TestSoftSignals:
-    def test_no_readme_no_license_no_deps_is_abandoned(self, tmp_db):
-        """3 signals → ABANDONED (Section 2)."""
+    """Soft signals are notes for the Archivist; they never decide a status (bug 6.2).
+
+    The old rule returned ABANDONED at 0.7 confidence, below the 0.75 skip
+    threshold, so it could never fire. The owner's rule is that the heuristic
+    only catches the obvious, and "no licence, tiny, no manifest" is not obvious.
+    """
+
+    def _bare(self, tmp_db, **kw):
         repo = Repo(
-            github_id=22222,
+            github_id=kw.pop("github_id", 22222),
             full_name="test/bare",
             description="Bare repo",
             stars=10,
-            readme=None,
-            license=None,
-            deps=None,
-            size_kb=100,
+            readme=kw.pop("readme", None),
+            license=kw.pop("license", None),
+            deps=kw.pop("deps", None),
+            size_kb=kw.pop("size_kb", 100),
             status=RepoStatus.UNKNOWN,
         )
         tmp_db.add(repo)
         tmp_db.commit()
-        result = heuristic_classify(repo)
-        assert result is not None
-        assert result.status == RepoStatus.ABANDONED
-        assert result.confidence == 0.7
-        assert len(result.reasons) >= 3
+        return repo
 
-    def test_two_signals_returns_none(self, tmp_db):
-        """2 signals → inconclusive (pass to LLM)."""
-        repo = Repo(
-            github_id=33333,
-            full_name="test/two_signals",
-            description="Two signals",
-            stars=50,
-            readme="A decent readme with more than 100 characters. " * 3,
-            license=None,
-            deps=None,
-            size_kb=100,
-            status=RepoStatus.UNKNOWN,
-        )
-        tmp_db.add(repo)
-        tmp_db.commit()
-        result = heuristic_classify(repo)
-        assert result is None
+    def test_three_signals_go_to_the_llm(self, tmp_db):
+        repo = self._bare(tmp_db)
+        assert len(soft_signals(repo)) >= 3
+        assert heuristic_classify(repo) is None
 
-    def test_one_signal_returns_none(self, tmp_db):
-        """1 signal → inconclusive."""
-        repo = Repo(
-            github_id=44444,
-            full_name="test/one_signal",
-            description="One signal",
-            stars=50,
-            readme="A decent readme with more than 100 characters. " * 3,
-            license="MIT",
-            deps='{"pkg": "1.0"}',
-            size_kb=100,
-            status=RepoStatus.UNKNOWN,
-        )
-        tmp_db.add(repo)
-        tmp_db.commit()
-        result = heuristic_classify(repo)
-        assert result is None
+    def test_every_signal_still_goes_to_the_llm(self, tmp_db):
+        repo = self._bare(tmp_db, readme="WIP", size_kb=SMALL_REPO_THRESHOLD - 1)
+        assert len(soft_signals(repo)) == 5
+        assert heuristic_classify(repo) is None
+        assert should_skip_llm(heuristic_classify(repo)) is False
 
-    def test_no_signals_returns_none(self, healthy_repo):
-        """0 signals → inconclusive."""
-        result = heuristic_classify(healthy_repo)
-        assert result is None
+    def test_healthy_repo_reaches_the_llm(self, healthy_repo):
+        signals = soft_signals(healthy_repo)
+        assert "No license" not in signals and "No parseable dependency manifest" not in signals
+        assert heuristic_classify(healthy_repo) is None
 
-    def test_tiny_repo_signal(self, tmp_db):
-        """Tiny repo adds a signal."""
-        repo = Repo(
-            github_id=55555,
-            full_name="test/tiny",
-            description="Tiny",
-            stars=1,
-            readme="A" * 150,
-            license=None,
-            deps=None,
-            size_kb=SMALL_REPO_THRESHOLD - 1,
-            status=RepoStatus.UNKNOWN,
-        )
-        tmp_db.add(repo)
-        tmp_db.commit()
-        result = heuristic_classify(repo)
-        # Should have at least 3 signals (no license, no deps, tiny)
-        assert result is not None
-        assert result.status == RepoStatus.ABANDONED
+    def test_tiny_repo_signal_named(self, tmp_db):
+        repo = self._bare(tmp_db, readme="A" * 150, license="MIT", deps='{"x": 1}', size_kb=SMALL_REPO_THRESHOLD - 1)
+        assert soft_signals(repo) == [f"Very small repo (<{SMALL_REPO_THRESHOLD}KB)"]
 
 
 class TestLinkDumpDetection:

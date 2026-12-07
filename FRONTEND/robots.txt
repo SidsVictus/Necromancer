@@ -1,0 +1,5 @@
+# Everything here is public. The sitemap is written by the exporter.
+User-agent: *
+Allow: /
+
+Sitemap: https://sidsvictus.github.io/Necromancer/sitemap.xml

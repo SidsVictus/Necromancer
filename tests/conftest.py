@@ -97,6 +97,7 @@ def healthy_repo(tmp_db):
         github_id=77777,
         full_name="test/healthy",
         description="A healthy project",
+        topics='["cli", "csv"]',
         stars=500,
         language="Go",
         readme="# Healthy Project\n\n## Installation\n\ngo get\n\n## Usage\n\nRun it",

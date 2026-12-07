@@ -261,15 +261,15 @@ body::before {
   box-shadow: 0 0 0 5px rgba(116, 173, 128, .12), 0 10px 40px -12px rgba(155, 219, 166, .45);
 }
 
-/* Gold: the Raise button only. */
+/* The Raise button only: black, cream lettering, a gold border and nothing else gold. */
 .btn--gold {
-  color: var(--ink-1);
-  background: var(--gold);
+  color: var(--bone);
+  background: #000;
   border-color: var(--gold);
 }
 .btn--gold:hover {
-  color: var(--ink-1);
-  background: var(--gold-bright);
+  color: var(--bone);
+  background: #000;
   border-color: var(--gold-bright);
   box-shadow: 0 0 0 5px rgba(216, 166, 94, .12), 0 10px 40px -12px rgba(235, 194, 124, .45);
 }
@@ -366,6 +366,10 @@ body::before {
   border-color: var(--leaf);
   background: rgba(116, 173, 128, .1);
 }
+/* The "+N more" toggle that ends a long row: a dashed edge, so it reads as more of the row, not a filter. */
+.chip--more { border-style: dashed; color: var(--bone-faint); }
+.chip--more:hover { color: var(--bone); }
+.chip--more[aria-expanded="true"] { border-style: solid; }
 .chip__count { color: var(--bone-faint); }
 .chip[aria-pressed="true"] .chip__count { color: var(--leaf); }
 

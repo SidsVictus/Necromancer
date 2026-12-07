@@ -59,18 +59,9 @@
 }
 .foot__mark:hover img { transform: scale(1.14) rotate(-3deg); }
 
-.foot__vow {
-  margin-top: var(--space-5);
-  font-family: var(--font-display);
-  font-style: italic;
-  font-weight: 500;
-  font-size: var(--step-2);
-  line-height: 1.1;
-  color: var(--bone);
-}
 .foot__about {
   max-width: 25ch;
-  margin-top: var(--space-3);
+  margin-top: var(--space-5);
   font-size: .9rem;
   line-height: 1.55;
   color: var(--bone-dim);
