@@ -1,229 +1,200 @@
-import os
-import asyncio
-from typing import List, Optional
-import httpx
-import numpy as np
-import chromadb
-from chromadb.config import Settings as ChromaSettings
+"""Embed repos into Chroma and keep Chroma and ``repos.embedding_id`` in step.
+
+A row needs a (new) vector when it has none, when its vector is missing from
+Chroma, when the text recipe changed (``EMBED_TEXT_VERSION``), or when the
+fields that feed the text changed (the ``sig`` stored with the vector). Work
+is committed batch by batch, so an interrupted run picks up where it stopped.
+"""
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass, field
+from typing import Callable
+
 from loguru import logger
+from sqlalchemy import func, select, text
 
 from necromancer.config import settings
-from necromancer.db.session import get_session
-from necromancer.db.models import Repo
+from necromancer.db.models import Domain, Repo
+from necromancer.embeddings import store
+from necromancer.embeddings.model import Embedder, get_embedder
+from necromancer.embeddings.text import compose_embedding_text
 
-try:
-    from sentence_transformers import SentenceTransformer
-except ImportError:
-    SentenceTransformer = None
-
-
-class EmbeddingProvider:
-    def __init__(self):
-        self.api_key = settings.nvidia_api_key
-        self.base_url = "https://integrate.api.nvidia.com/v1"
-        self.model = settings.embedding_model
-        self.dim = settings.embedding_dim
-        self.client = httpx.AsyncClient(
-            base_url=self.base_url,
-            timeout=60.0,
-            headers={"Authorization": f"Bearer {self.api_key}"},
-        )
-
-    async def embed(self, texts: List[str]) -> List[List[float]]:
-        if not texts:
-            return []
-        resp = await self.client.post(
-            "/embeddings",
-            json={"model": self.model, "input": texts, "encoding_format": "float"},
-        )
-        resp.raise_for_status()
-        data = resp.json()
-        return [item["embedding"] for item in data["data"]]
-
-    async def close(self):
-        await self.client.aclose()
+#: Bump when compose_embedding_text changes in a way that should re-embed everything.
+EMBED_TEXT_VERSION = 3
 
 
-class LocalEmbeddingProvider:
-    """Fallback using sentence-transformers locally if needed."""
-    def __init__(self):
-        if SentenceTransformer is None:
-            raise ImportError("sentence-transformers not installed. Run: pip install sentence-transformers")
-        self.model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
-        self.dim = 384
+@dataclass
+class EmbedStats:
+    total_rows: int = 0
+    needed: int = 0
+    embedded: int = 0
+    orphans_removed: int = 0
+    links_cleared: int = 0
+    metadata_updated: int = 0
+    reasons: dict[str, int] = field(default_factory=dict)
 
-    def embed(self, texts: List[str]) -> List[List[float]]:
-        return self.model.encode(texts, convert_to_numpy=True).tolist()
+
+def _status(value) -> str:
+    return value.value if hasattr(value, "value") else str(value or "")
 
 
-class EmbeddingPipeline:
-    def __init__(self, provider=None):
-        if provider is not None:
-            self.provider = provider
-        elif settings.embedding_provider == "nim":
-            raise RuntimeError(
-                "NVIDIA NIM embedding is broken (404). "
-                "Set EMBEDDING_PROVIDER=local in .env or use the default."
-            )
-        else:
-            self.provider = LocalEmbeddingProvider()
-        self.chroma = chromadb.PersistentClient(
-            path=str(settings.chroma_path),
-            settings=ChromaSettings(anonymized_telemetry=False),
-        )
-        self.collection = self.chroma.get_or_create_collection(
-            name=settings.chroma_collection,
-            metadata={"hnsw:space": "cosine"},
-        )
+def text_signature(description, topics, summary, readme_len) -> str:
+    """Cheap fingerprint of the fields that feed the embedding text, computed
+    without reading the README itself."""
+    raw = f"{len(description or '')}|{topics or ''}|{summary or ''}|{readme_len or 0}"
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
 
-    def _embed_sync(self, texts: List[str]) -> List[List[float]]:
-        """Embed texts, handling both sync and async providers."""
-        import asyncio
-        if hasattr(self.provider, 'embed'):
-            result = self.provider.embed(texts)
-            if asyncio.iscoroutine(result):
-                return asyncio.run(result)
-            return result
-        raise ValueError("Provider has no embed method")
 
-    def process_batch(self, repos: List[Repo]) -> int:
-        texts = []
-        ids = []
-        metadatas = []
+def vector_metadata(repo: Repo, domain_slug: str | None, sig: str) -> dict:
+    # Chroma metadata cannot hold None.
+    return {
+        "full_name": repo.full_name,
+        "language": repo.language or "",
+        "status": _status(repo.status),
+        "stars": int(repo.stars or 0),
+        "domain": domain_slug or "",
+        "sig": sig,
+        "tv": EMBED_TEXT_VERSION,
+    }
 
-        for repo in repos:
-            text_parts = []
-            if repo.description:
-                text_parts.append(repo.description)
-            if repo.readme:
-                text_parts.append(repo.readme[:3000])
-            if repo.topics:
-                import json
-                topics = json.loads(repo.topics)
-                text_parts.append(" ".join(topics))
-            text = " ".join(text_parts)
-            if text.strip():
-                texts.append(text)
-                ids.append(str(repo.github_id))
-                status_val = repo.status.value if hasattr(repo.status, 'value') else repo.status
-                metadatas.append({
-                    "full_name": repo.full_name,
-                    "language": repo.language or "",
-                    "stars": repo.stars,
-                    "status": status_val,
-                })
 
-        if not texts:
-            return 0
+def _domain_slugs(session) -> dict[int, str]:
+    return {d.id: (d.slug or "") for d in session.query(Domain).all()}
 
-        embeddings = self._embed_sync(texts)
 
-        self.collection.upsert(
-            ids=ids,
-            embeddings=embeddings,
-            metadatas=metadatas,
-            documents=texts,
-        )
+def reconcile(session_factory, collection, metas: dict[str, dict] | None = None) -> tuple[int, int]:
+    """Remove vectors whose repo is gone, and clear ``embedding_id`` on rows
+    whose vector is missing. Returns (orphans removed, links cleared)."""
+    metas = store.all_metadata(collection) if metas is None else metas
+    with session_factory() as session:
+        rows = session.execute(select(Repo.id, Repo.github_id, Repo.embedding_id)).all()
+        known = {str(r.github_id) for r in rows}
+        orphans = [i for i in metas if i not in known]
+        if orphans:
+            store.delete_ids(collection, orphans)
+            for i in orphans:
+                metas.pop(i, None)
+        stale = [r.id for r in rows if r.embedding_id and r.embedding_id not in metas]
+        for start in range(0, len(stale), 900):
+            marks = ",".join(str(int(i)) for i in stale[start : start + 900])
+            session.execute(text(f"UPDATE repos SET embedding_id = NULL WHERE id IN ({marks})"))
+    if orphans or stale:
+        logger.info(f"Reconciled: {len(orphans)} orphan vectors removed, {len(stale)} rows unlinked")
+    return len(orphans), len(stale)
 
-        with get_session() as session:
-            for repo, emb_id in zip(repos, ids):
-                repo.embedding_id = emb_id
-                session.add(repo)
 
-        return len(texts)
+def plan(session_factory, metas: dict[str, dict], force: bool) -> tuple[list[int], dict[str, int], int]:
+    """Which repo ids need embedding, and why."""
+    reasons: dict[str, int] = {}
+    todo: list[int] = []
+    with session_factory() as session:
+        rows = session.execute(
+            select(
+                Repo.id, Repo.github_id, Repo.embedding_id, Repo.description, Repo.topics,
+                Repo.summary, func.length(Repo.readme).label("readme_len"),
+            ).order_by(Repo.id)
+        ).all()
+    for r in rows:
+        reason = None
+        meta = metas.get(str(r.github_id))
+        if force:
+            reason = "forced"
+        elif not r.embedding_id or meta is None:
+            reason = "no vector"
+        elif meta.get("tv") != EMBED_TEXT_VERSION:
+            reason = "old text recipe"
+        elif meta.get("sig") != text_signature(r.description, r.topics, r.summary, r.readme_len):
+            reason = "text changed"
+        if reason:
+            todo.append(r.id)
+            reasons[reason] = reasons.get(reason, 0) + 1
+    return todo, reasons, len(rows)
 
-    def run_full_corpus(self, batch_size: int = 32):
-        with get_session() as session:
-            repos = session.query(Repo).filter(Repo.embedding_id.is_(None)).all()
-            logger.info(f"Embedding {len(repos)} repos...")
 
-            # Copy needed data before session closes
-            repo_data = []
+def embed_corpus(
+    *,
+    force: bool = False,
+    limit: int | None = None,
+    batch_size: int | None = None,
+    embedder: Embedder | None = None,
+    collection=None,
+    session_factory: Callable | None = None,
+    on_batch: Callable[[int, int], None] | None = None,
+) -> EmbedStats:
+    """Embed every row that needs it. Safe to stop and re-run."""
+    if session_factory is None:
+        from necromancer.db.session import get_session as session_factory
+    collection = collection if collection is not None else store.get_collection()
+    batch_size = batch_size or max(16, settings.embedding_batch_size * 2)
+    stats = EmbedStats()
+
+    metas = store.all_metadata(collection)
+    stats.orphans_removed, stats.links_cleared = reconcile(session_factory, collection, metas)
+    todo, stats.reasons, stats.total_rows = plan(session_factory, metas, force)
+    if limit is not None:
+        todo = todo[: max(0, limit)]
+    stats.needed = len(todo)
+    if not todo:
+        stats.metadata_updated = sync_metadata(session_factory, collection)
+        return stats
+
+    embedder = embedder or get_embedder()
+    for start in range(0, len(todo), batch_size):
+        ids = todo[start : start + batch_size]
+        with session_factory() as session:
+            slugs = _domain_slugs(session)
+            repos = session.query(Repo).filter(Repo.id.in_(ids)).order_by(Repo.id).all()
+            texts, keys, metadatas = [], [], []
             for repo in repos:
-                repo_data.append({
-                    'github_id': repo.github_id,
-                    'full_name': repo.full_name,
-                    'description': repo.description,
-                    'readme': repo.readme,
-                    'topics': repo.topics,
-                    'language': repo.language,
-                    'stars': repo.stars,
-                    'status': repo.status,
-                })
+                doc = compose_embedding_text(repo) or repo.full_name
+                sig = text_signature(
+                    repo.description, repo.topics, repo.summary, len(repo.readme or "") or None
+                )
+                texts.append(doc)
+                keys.append(str(repo.github_id))
+                metadatas.append(vector_metadata(repo, slugs.get(repo.domain_id), sig))
+            vectors = embedder.encode(texts)
+            collection.upsert(ids=keys, embeddings=[v.tolist() for v in vectors], metadatas=metadatas, documents=texts)
+            # Plain SQL so repos.updated_at is left alone: embedding is not an edit.
+            session.expunge_all()
+            for repo_id, key in zip([r.id for r in repos], keys):
+                session.execute(
+                    text("UPDATE repos SET embedding_id = :k WHERE id = :id"), {"k": key, "id": repo_id}
+                )
+        stats.embedded += len(repos)
+        if on_batch:
+            on_batch(stats.embedded, stats.needed)
+    stats.metadata_updated = sync_metadata(session_factory, collection)
+    return stats
 
-        for i in range(0, len(repo_data), batch_size):
-            batch_dicts = repo_data[i:i + batch_size]
-            count = self._process_batch_dicts(batch_dicts)
-            logger.info(f"Batch {i//batch_size + 1}: {count} embedded")
 
-    def _process_batch_dicts(self, repo_dicts: list[dict]) -> int:
-        """Process a batch of repo dicts (detached from session)."""
-        texts = []
-        ids = []
-        metadatas = []
-
-        for rd in repo_dicts:
-            text_parts = []
-            if rd.get("description"):
-                text_parts.append(rd["description"])
-            if rd.get("readme"):
-                text_parts.append(rd["readme"][:3000])
-            if rd.get("topics"):
-                import json
-                topics = json.loads(rd["topics"])
-                text_parts.append(" ".join(topics))
-            text = " ".join(text_parts)
-            if text.strip():
-                texts.append(text)
-                ids.append(str(rd["github_id"]))
-                status_val = rd["status"].value if hasattr(rd["status"], 'value') else rd["status"]
-                metadatas.append({
-                    "full_name": rd["full_name"],
-                    "language": rd.get("language") or "",
-                    "stars": rd.get("stars", 0),
-                    "status": status_val,
-                })
-
-        if not texts:
-            return 0
-
-        embeddings = self._embed_sync(texts)
-
-        self.collection.upsert(
-            ids=ids,
-            embeddings=embeddings,
-            metadatas=metadatas,
-            documents=texts,
-        )
-
-        # Update embedding_id in DB
-        with get_session() as session:
-            for rd, emb_id in zip(repo_dicts, ids):
-                db_repo = session.query(Repo).filter(Repo.github_id == rd["github_id"]).first()
-                if db_repo:
-                    db_repo.embedding_id = emb_id
-
-        return len(texts)
-
-    def search(self, query: str, top_k: int = 100, filter_dict: dict = None) -> List[dict]:
-        query_emb = self._embed_sync([query])[0]
-        results = self.collection.query(
-            query_embeddings=[query_emb],
-            n_results=top_k,
-            where=filter_dict,
-            include=["metadatas", "documents", "distances"],
-        )
-        return [
-            {
-                "id": id_,
-                "metadata": meta,
-                "document": doc,
-                "distance": dist,
-            }
-            for id_, meta, doc, dist in zip(
-                results["ids"][0],
-                results["metadatas"][0],
-                results["documents"][0],
-                results["distances"][0],
-            )
-        ]
+def sync_metadata(session_factory, collection) -> int:
+    """Bring status, stars, language and domain in Chroma up to date with the
+    database. Only rows that differ are written."""
+    metas = store.all_metadata(collection)
+    if not metas:
+        return 0
+    updates: dict[str, dict] = {}
+    with session_factory() as session:
+        slugs = _domain_slugs(session)
+        rows = session.execute(
+            select(Repo.github_id, Repo.full_name, Repo.language, Repo.status, Repo.stars, Repo.domain_id)
+        ).all()
+    for r in rows:
+        key = str(r.github_id)
+        meta = metas.get(key)
+        if meta is None:
+            continue
+        want = {
+            "full_name": r.full_name,
+            "language": r.language or "",
+            "status": _status(r.status),
+            "stars": int(r.stars or 0),
+            "domain": slugs.get(r.domain_id, "") if r.domain_id else "",
+        }
+        if any(meta.get(k) != v for k, v in want.items()):
+            updates[key] = {**meta, **want}
+    if updates:
+        store.update_metadata(collection, updates)
+    return len(updates)

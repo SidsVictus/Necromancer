@@ -4,8 +4,9 @@
    data access, formatters, card and vine generators, scroll and reveal
    helpers, nav, depth gauge, drawer shell, and the hero.
 
-   Load order (all defer): data/repos.js, core.js, report.js, descent.js,
-   feed.js, summon.js, rite.js. Everything here is ready by the time the
+   Load order (all defer): data/repos.js, js/config.js, core.js, report.js,
+   descent.js, feed.js, summon.js, rite.js, footer.js. data/pool.js is
+   injected later, on demand. Everything here is ready by the time the
    section scripts run, so they can call Necro.* at the top level.
    ========================================================================== */
 (function () {
@@ -39,6 +40,10 @@
 
   var repoIndex = null;
   var repoIndexSize = -1;
+  /* Repos that are not in data/repos.js: the search pool and API answers. Looked up second,
+     so they can open in the drawer without ever reaching the feed's own fallbacks. */
+  var extraRepos = Object.create(null);
+
   function repo(id) {
     if (id == null) return null;
     if (!repoIndex || repoIndexSize !== data.repos.length) {
@@ -50,8 +55,29 @@
       });
       repoIndexSize = data.repos.length;
     }
-    return repoIndex[id] || null;
+    return repoIndex[id] || extraRepos[id] || null;
   }
+
+  /* Same rule as the exporter's repo_slug: lowercase, every run of other characters becomes "-". */
+  function slugOf(fullName) {
+    return String(fullName || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  }
+
+  /* addRepos(list) registers repos for Necro.repo(); returns the ones it accepted. */
+  function addRepos(list) {
+    var out = [];
+    (Array.isArray(list) ? list : []).forEach(function (r) {
+      if (!r || typeof r !== 'object' || !(r.id || r.full_name)) return;
+      if (!r.id) r.id = slugOf(r.full_name);
+      if (!repo(r.id)) extraRepos[r.id] = r;
+      if (r.full_name && !repo(r.full_name)) extraRepos[r.full_name] = r;
+      out.push(repo(r.id));
+    });
+    return out;
+  }
+
+  /* Today's date in UTC as "YYYY-MM-DD": the day the daily picks are keyed by. */
+  function todayUTC() { return new Date().toISOString().slice(0, 10); }
 
   function domain(id) {
     for (var i = 0; i < data.domains.length; i++) {
@@ -74,6 +100,182 @@
       }
     }
     return fallback;
+  }
+
+  /* ------------------------------------------------------------------------
+     The optional API (js/config.js). Blank means static mode.
+     ------------------------------------------------------------------------ */
+
+  var config = (win.NECRO_CONFIG && typeof win.NECRO_CONFIG === 'object') ? win.NECRO_CONFIG : {};
+  var apiBase = typeof config.api === 'string' ? config.api.trim().replace(/\/+$/, '') : '';
+  var API_TIMEOUT = 4000;
+
+  /* api(path, params, {timeout, signal}) -> Promise of the parsed JSON.
+     Rejects on a network error, a non-2xx status, bad JSON or a slow answer, so every caller
+     can simply keep what it already shows. Never rejects into the console unhandled. */
+  function api(path, params, opts) {
+    opts = opts || {};
+    if (!apiBase || !win.fetch) return Promise.reject(new Error('static mode'));
+    var qs = [];
+    Object.keys(params || {}).forEach(function (k) {
+      var v = params[k];
+      if (v != null && v !== '') qs.push(encodeURIComponent(k) + '=' + encodeURIComponent(v));
+    });
+    var url = apiBase + path + (qs.length ? '?' + qs.join('&') : '');
+    var ctrl = typeof win.AbortController === 'function' ? new AbortController() : null;
+    if (ctrl && opts.signal) {
+      if (opts.signal.aborted) ctrl.abort();
+      else opts.signal.addEventListener('abort', function () { ctrl.abort(); });
+    }
+    return new Promise(function (resolve, reject) {
+      var timer = win.setTimeout(function () {
+        if (ctrl) ctrl.abort();
+        reject(new Error('timeout'));
+      }, opts.timeout || API_TIMEOUT);
+      win.fetch(url, { headers: { Accept: 'application/json' }, signal: ctrl ? ctrl.signal : undefined })
+        .then(function (res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.json();
+        })
+        .then(function (json) { win.clearTimeout(timer); resolve(json); },
+              function (err) { win.clearTimeout(timer); reject(err); });
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     The search pool (data/pool.js): every repo worth finding, loaded on the
+     first sign of a search (focus on a search box) or when the page is idle.
+     Until it arrives, or if it never does, search uses data/repos.js alone.
+     ------------------------------------------------------------------------ */
+
+  var POOL_SRC = 'data/pool.js';
+  var pool = { state: 'idle', repos: null, waiters: [] };
+
+  function poolSettle(state, list) {
+    pool.state = state;
+    pool.repos = list;
+    var waiters = pool.waiters;
+    pool.waiters = [];
+    waiters.forEach(function (fn) { try { fn(list); } catch (e) { win.setTimeout(function () { throw e; }); } });
+  }
+
+  function poolArrived() {
+    var P = win.NECRO_POOL;
+    var list = P && Array.isArray(P.repos) ? addRepos(P.repos) : [];
+    if (list.length) poolSettle('ready', list);
+    else poolSettle('missing', null);
+  }
+
+  /* Only the exporter's data comes with a pool; asking for a file that is not there would
+     put a 404 in the console of the hand-made sample. */
+  var poolExpected = data.source === 'corpus' || data.pool === true;
+
+  function loadPool() {
+    if (pool.state !== 'idle') return;
+    if (win.NECRO_POOL) { poolArrived(); return; }
+    if (!poolExpected) { poolSettle('missing', null); return; }
+    pool.state = 'loading';
+    var s = doc.createElement('script');
+    s.src = POOL_SRC;
+    s.async = true;
+    s.onload = poolArrived;
+    s.onerror = function () { poolSettle('missing', null); };
+    (doc.head || doc.documentElement).appendChild(s);
+  }
+
+  /* whenPool(fn): fn(repos) once the pool is in; fn(null) if it is missing. */
+  function whenPool(fn) {
+    if (pool.state === 'ready' || pool.state === 'missing') { win.setTimeout(function () { fn(pool.repos); }, 0); return; }
+    pool.waiters.push(fn);
+  }
+
+  function initPool() {
+    /* Intent: any search box gets focus. */
+    doc.addEventListener('focusin', function (e) {
+      if (e.target && e.target.matches && e.target.matches('input[type="search"]')) loadPool();
+    });
+    /* Idle: after load, unless an API does the searching or the visitor asked to save data. */
+    var conn = win.navigator && win.navigator.connection;
+    if (apiBase || (conn && conn.saveData)) return;
+    function idle() {
+      if (typeof win.requestIdleCallback === 'function') win.requestIdleCallback(loadPool, { timeout: 4000 });
+      else win.setTimeout(loadPool, 1500);
+    }
+    if (doc.readyState === 'complete') idle();
+    else win.addEventListener('load', idle);
+  }
+
+  /* ------------------------------------------------------------------------
+     Chip rows of any length (feed domains, Summon languages).
+     chipRow(container, {items:[{key,label,html?}], selected, attr, className, max, onSelect})
+     Shows the first `max` chips; the rest sit behind a "+N more" toggle so a row
+     of sixty machine-made names stays one tidy line until asked for. Every visible
+     chip is a plain tab stop. Returns {select(key), update(items), get expanded}.
+     ------------------------------------------------------------------------ */
+
+  function chipRow(container, opts) {
+    var items = [];
+    var selected = opts.selected == null ? '' : String(opts.selected);
+    var expanded = false;
+    var attr = opts.attr || 'data-key';
+    var max = opts.max || 8;
+
+    function chip(it) {
+      return '<button type="button" class="chip' + (opts.className ? ' ' + opts.className : '') + '" ' + attr + '="' + esc(it.key) + '"' +
+        ' aria-pressed="' + (it.key === selected ? 'true' : 'false') + '">' + (it.html || esc(it.label)) + '</button>';
+    }
+
+    function render() {
+      var over = items.length > max + 1;   // never hide a single chip behind a toggle
+      var html = items.map(chip).join('');
+      if (over) {
+        html += '<button type="button" class="chip chip--more" aria-expanded="false" data-chip-more>' +
+          '<span class="chip--more__label"></span></button>';
+      }
+      container.innerHTML = html;
+      paint();
+    }
+
+    function paint() {
+      var btns = container.querySelectorAll('button[' + attr + ']');
+      var over = items.length > max + 1;
+      var hiddenCount = 0;
+      Array.prototype.forEach.call(btns, function (b, i) {
+        var key = b.getAttribute(attr);
+        b.setAttribute('aria-pressed', key === selected ? 'true' : 'false');
+        /* the chosen chip always stays in view, even when collapsed */
+        var hide = over && !expanded && i >= max && key !== selected;
+        b.hidden = hide;
+        if (hide) hiddenCount++;
+      });
+      var more = container.querySelector('[data-chip-more]');
+      if (more) {
+        more.setAttribute('aria-expanded', String(expanded));
+        more.querySelector('.chip--more__label').textContent = expanded ? 'Fewer' : '+' + hiddenCount + ' more';
+      }
+    }
+
+    container.addEventListener('click', function (e) {
+      var more = e.target.closest('[data-chip-more]');
+      if (more) {
+        expanded = !expanded;
+        paint();
+        return;
+      }
+      var b = e.target.closest('button[' + attr + ']');
+      if (!b || !container.contains(b)) return;
+      var key = b.getAttribute(attr);
+      if (opts.onSelect) opts.onSelect(key, b);
+    });
+
+    var api = {
+      update: function (next) { items = (next || []).filter(function (it) { return it && it.key != null; }); render(); },
+      select: function (key) { selected = key == null ? '' : String(key); paint(); },
+      get expanded() { return expanded; },
+      get size() { return items.length; }
+    };
+    api.update(opts.items);
+    return api;
   }
 
   /* ------------------------------------------------------------------------
@@ -191,7 +393,7 @@
 
   var STATES = {
     tended:     { label: 'Alive',      note: 'someone still looks after it',  verdict: 'Alive, and good to use.' },
-    finished:   { label: 'Finished',   note: 'it does its job and needs nothing more — old is fine',  verdict: 'Finished, and good to use.' },
+    finished:   { label: 'Finished',   note: 'it does its job and needs nothing more, so old is fine',  verdict: 'Finished, and good to use.' },
     unexamined: { label: 'Not checked', note: 'we have not read this one, so we are not going to guess', verdict: 'Not checked yet.' }
   };
 
@@ -583,7 +785,15 @@
     else if (reducedQuery.addListener) reducedQuery.addListener(onReduced);
   }
   Necro.repo = repo;
+  Necro.addRepos = addRepos;
+  Necro.slug = slugOf;
+  Necro.todayUTC = todayUTC;
   Necro.domain = domain;
+  Necro.apiOn = !!apiBase;
+  Necro.api = api;
+  Necro.pool = { load: loadPool, ready: whenPool, get state() { return pool.state; }, get repos() { return pool.repos; } };
+  Necro.chipRow = chipRow;
+  Necro.ledgerNumber = ledgerNumber;
   Necro.fmt = fmt;
   Necro.states = STATES;
   Necro.stateOf = stateOf;
@@ -939,11 +1149,14 @@
     var heroVisible = true;
     observe(hero, function (e) { heroVisible = e.isIntersecting; });
 
-    /* Facts from the ledger (the third fact is a vow, always zero). */
+    /* Facts from the ledger (the third fact is a vow, always zero). Rerun when the API's ledger arrives. */
     var factEx = hero.querySelector('[data-fact="exhumed"]');
     var factLang = hero.querySelector('[data-fact="languages"]');
-    if (factEx) factEx.textContent = fmt.num(ledgerNumber(['exhumed', 'repos_exhumed', 'total', 'total_repos', 'repos', 'corpus'], DEFAULT_FACTS.exhumed));
-    if (factLang) factLang.textContent = fmt.num(ledgerNumber(['languages', 'language_count', 'languages_count', 'by_language', 'byLanguage'], DEFAULT_FACTS.languages));
+    Necro.refreshFacts = function () {
+      if (factEx) factEx.textContent = fmt.num(ledgerNumber(['exhumed', 'repos_exhumed', 'total', 'total_repos', 'repos', 'corpus'], DEFAULT_FACTS.exhumed));
+      if (factLang) factLang.textContent = fmt.num(ledgerNumber(['languages', 'language_count', 'languages_count', 'by_language', 'byLanguage'], DEFAULT_FACTS.languages));
+    };
+    Necro.refreshFacts();
 
     /* Suggestions under the bar. */
     var list = byId('hero-suggest');
@@ -1196,6 +1409,11 @@
      ------------------------------------------------------------------------ */
 
   Array.prototype.forEach.call(doc.querySelectorAll('.field__sprout:empty'), function (el) { el.innerHTML = sprout(); });
+  /* Lines that only make sense for the hand-made sample go once the exporter's data is in. */
+  if (data.source === 'corpus') {
+    Array.prototype.forEach.call(doc.querySelectorAll('[data-sample-only]'), function (el) { el.hidden = true; });
+  }
+  initPool();
   initMeasure();
   initReveal();
   initNav();

@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repo journey</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500&family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* VOICE work: an internal map for the owner, in the site's own clothes
+   IDEA the site's "rite" drawn as a route: one repo travelling from GitHub down into the pool and back up to the page
+   PICTURE the v4 funnel as a band at true scale, drop-outs peeling off in ember, loops for watch and resurfacing
+   COLOUR Necromancer tokens: ink #0B100E ground, bone text, leaf for the route, ember for leaving, gold only on Raise
+   TYPE Cormorant Garamond display + Instrument Sans text, Cinzel numerals, JetBrains Mono figures
+   LAYOUT title and lead across the top, the route full width beneath, figures in a ruled row; below, one section per angle */
+:root{color-scheme:dark;--bg:#0B100E;--bg2:#111813;--bg3:#19221C;--ink:#F4EAD7;--dim:#BEB6A4;--faint:#8A8676;--line:rgba(244,234,215,.11);--line2:rgba(244,234,215,.24);--leaf:#74AD80;--leafb:#9BDBA6;--leafd:#2C4634;--ember:#D8A65E;--gold:#D8A65E}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Instrument Sans",system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+h1,h2{font-family:"Cormorant Garamond",Georgia,serif;font-weight:500;line-height:1.05;letter-spacing:-.012em;margin:0}
+h1{font-size:clamp(36px,5vw,58px);max-width:20ch}
+h2{font-size:clamp(28px,3.4vw,40px);margin-bottom:14px}
+h3{font:600 17px/1.3 "Instrument Sans",sans-serif;margin:0 0 6px}
+p{margin:0 0 12px;max-width:70ch}
+.lead{color:var(--dim);font-size:18px;margin-top:16px;max-width:64ch}
+.mono,code{font-family:"JetBrains Mono",Consolas,monospace;font-size:.86em}
+code{color:var(--leafb)}
+.num{font-family:"Cinzel",serif;color:var(--leaf);letter-spacing:.08em}
+.top{display:grid;gap:28px;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:end}
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:14px;color:var(--dim);margin:0;padding:0;list-style:none}
+.legend li{display:flex;align-items:center;gap:8px}
+.sw{width:30px;height:12px;border-radius:2px;flex:none}
+.scroll{overflow-x:auto;margin-top:22px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.route{display:block;width:100%;min-width:980px;height:auto}
+.route text{paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+figcaption{color:var(--faint);font-size:14px;margin-top:10px;max-width:90ch}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:0;margin-top:26px;border-top:1px solid var(--line2)}
+.figs div{padding:14px 18px 6px 0;border-bottom:1px solid var(--line)}
+.figs b{display:block;font:500 clamp(28px,3vw,38px)/1 "Cormorant Garamond",serif;color:var(--ink);white-space:nowrap}
+.figs span{color:var(--dim);font-size:14px}
+.alt{background:var(--bg2)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:12px 14px 12px 0;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--dim);font-size:14px;border-bottom:1px solid var(--line2)}
+td:first-child{width:11em}
+td .num{display:block;font-size:13px}
+.st{font:500 21px/1.15 "Cormorant Garamond",serif}
+.tag{display:inline-block;font-size:12px;padding:1px 7px;border:1px solid var(--line2);border-radius:20px;color:var(--dim);margin-left:6px;white-space:nowrap}
+.tag.p{border-style:dashed}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(18px,2.4vw,32px)}
+.card{background:var(--bg3);border:1px solid var(--line);border-radius:10px;padding:18px}
+.card svg{display:block;width:100%;height:auto;margin-bottom:12px}
+.card p,.card li{font-size:15px;color:var(--dim)}
+.card ul{margin:0;padding-left:18px}
+.raise{display:inline-block;border:1px solid var(--gold);color:var(--ink);background:#000;border-radius:4px;padding:0 8px;font-size:13px}
+.note{border-left:2px solid var(--ember);padding:4px 0 4px 16px;margin-top:22px;max-width:80ch}
+.note p{margin:0;color:var(--dim)}
+.tl{display:block;width:100%;height:auto;min-width:700px}
+.tl text{paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(18px,3vw,40px)}
+.finds{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px}
+.finds li{padding:14px 0;border-bottom:1px solid var(--line);color:var(--dim);font-size:15px}
+.finds b{color:var(--ink);font-weight:600}
+.foot{color:var(--faint);font-size:14px}
+@media(max-width:900px){.top,.three,.two,.finds{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:4px 0;width:auto}.stack td[data-l]::before{content:attr(data-l);display:block;color:var(--faint);font-size:12px}}
+</style>
+</head>
+<body>
+
+<header class="band">
+ <div class="wrap">
+  <div class="top">
+   <div>
+    <h1>How a repo gets from GitHub to six a day</h1>
+    <p class="lead">Follow one repo. Out of about 532 million public repos, about 37% would get past the sieve. A model then reads each survivor, and the ones worth showing join the pool. The site raises six a day, and each one rests for 180 days before it can be raised again.</p>
+   </div>
+   <ul class="legend" aria-label="How to read the route">
+    <li><span class="sw" style="background:var(--leafd);border:1px solid var(--leaf)"></span>repos still in, at true scale</li>
+    <li><span class="sw" style="background:var(--ember)"></span>leaving: rule in the code today</li>
+    <li><span class="sw" style="background:repeating-linear-gradient(90deg,var(--ember) 0 6px,transparent 6px 10px)"></span>leaving: rule only planned (v4)</li>
+    <li><span class="sw" style="background:repeating-linear-gradient(90deg,var(--leafb) 0 5px,transparent 5px 9px);height:2px"></span>planned loop</li>
+   </ul>
+  </div>
+  <figure style="margin:0">
+   <div class="scroll"><svg class="route" id="route" viewBox="0 0 1350 600" role="img" aria-label="The v4 funnel at true scale: 532 million public repos, 62.8% removed by the sieve in five rules, about 198 million read and judged, the shown ones join the pool, and the site raises them by daily picks, search and the descent, with a 180-day rest and a planned watch loop."></svg></div>
+   <figcaption>The band is the planned census funnel, measured on 10,000 random public repos (step M2), each rule applied after the ones before it. From the judge on, it's not to scale, because nobody knows yet what share of the 198 million is worth showing. The thin line above the band is how repos actually get in today.</figcaption>
+  </figure>
+  <div class="figs">
+   <div><b>532M</b><span>public repos on GitHub</span></div>
+   <div><b>198M</b><span>left after the sieve (37.2%)</span></div>
+   <div><b>5,840</b><span>repos in the database today, all from the sampler</span></div>
+   <div><b>1,600</b><span>judged an hour on the laptop</span></div>
+   <div><b>6</b><span>raised a day</span></div>
+   <div><b>180</b><span>days before a repeat</span></div>
+  </div>
+ </div>
+</header>
+
+<section class="band alt">
+ <div class="wrap">
+  <h2>Station by station, today and planned</h2>
+  <p class="lead" style="margin-bottom:18px">What the code does now beside what the v4 plan adds. "Today" means it runs in <code>src/necromancer</code>; "planned" means it only exists in <code>docs/archive/PROJECT_PLAN-2026-09.md</code>.</p>
+  <table class="stack">
+   <thead><tr><th>Station</th><th>Today, in the code</th><th>Planned (v4)</th></tr></thead>
+   <tbody>
+    <tr><td><span class="num">I</span><span class="st">Exist</span></td><td data-l="Today">About 532 million public repos, counted from GitHub's own list. 91.8% have no stars. Nothing reads them all yet.</td><td data-l="Planned">All of them in scope, with no star floor (decision 24).</td></tr>
+    <tr><td><span class="num">II</span><span class="st">Dig: get noticed</span></td><td data-l="Today">The sampler searches GitHub by language, star band (10 to 5,000), and how recently the repo was pushed to (fresh, recent, quiet, dormant), taking 10 repos per cell. The search itself leaves out forks and archived repos. All 5,840 repos came in this way. A signed-in contributor can add one too, but that page is parked.</td><td data-l="Planned">The census lists every public repo, 100 per call: about 5.3 million calls, which is 44 days on one account. GitHub gets asked first.</td></tr>
+    <tr><td><span class="num">III</span><span class="st">Sieve</span></td><td data-l="Today">Forks and archived repos are dropped. Three cases are settled without a model: archived means Dead, a clear deprecation notice means Dead, and a README that's mostly links means Bot-made. Eleven kind rules spot things that aren't software (profile pages, dotfiles, data dumps, link lists) but never decide on their own.</td><td data-l="Planned">Also drop empty repos and repos with no README, and record every dropped repo with its rule. Measured: 37.2% survive, about 198 million.</td></tr>
+    <tr><td><span class="num">IV</span><span class="st">Read the facts</span></td><td data-l="Today">One GraphQL query for every 10 repos, costing about 1 point. It fetches stars, dates, issues, pull requests, releases, commits, licence, topics, top-level files, the README (up to 200,000 characters) and dependency files. Good text is never overwritten with nothing.</td><td data-l="Planned">The same, but only for survivors: about 30 KB a repo. The cheap first check costs 128 points per 10,000 repos.</td></tr>
+    <tr><td><span class="num">V</span><span class="st">Judge</span></td><td data-l="Today">Rules first. Then the model (prompt v3) names what the repo is, then its state. A contradiction becomes Unknown, and a "show" that a kind rule disputes is held for a person. Local Bolt does about 1,600 an hour, Kaggle adds about 85,000 a week, and both agree with NVIDIA's own Bolt on show or hide 98% of the time. 4,161 of the 5,840 (71%) aren't judged yet.</td><td data-l="Planned">A small local classifier settles the repos it's sure of, and Bolt reads only the unsure ones. Not built.</td></tr>
+    <tr><td><span class="num">VI</span><span class="st">Sort</span></td><td data-l="Today">Name, description, topics, summary and README prose become 384 numbers (all-MiniLM-L6-v2, on the laptop). These group repos into domains (91 today) and drive the search server's sense of meaning. A craft score ranks every repo.</td><td data-l="Planned">No change.</td></tr>
+    <tr><td><span class="num">VII</span><span class="st">Export</span></td><td data-l="Today"><code>pool.js</code> holds every shown repo (Alive or Finished, and not archived), best craft score first, with no limit. <code>repos.js</code> holds the schedule's repos and the domain shelves. It runs by hand with <code>necromancer daily</code>; there's no scheduler.</td><td data-l="Planned">The same, on a schedule once the owner allows it.</td></tr>
+    <tr><td><span class="num">VIII</span><span class="st">Raise</span></td><td data-l="Today">One page. A visitor can meet the repo three ways, shown next.</td><td data-l="Planned">No change planned.</td></tr>
+   </tbody>
+  </table>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap">
+  <h2>Three ways a visitor meets the repo</h2>
+  <p class="lead" style="margin-bottom:20px">Everything on the site comes from the two exported files. No page sends anything back.</p>
+  <div class="three">
+   <div class="card">
+    <svg viewBox="0 0 240 92" aria-hidden="true">
+     <rect x="4" y="10" width="62" height="74" rx="5" fill="none" stroke="#9BDBA6" stroke-width="2"/>
+     <g fill="none" stroke="#74AD80" stroke-width="1.5"><rect x="76" y="22" width="28" height="36" rx="3"/><rect x="110" y="22" width="28" height="36" rx="3"/><rect x="144" y="22" width="28" height="36" rx="3"/><rect x="178" y="22" width="28" height="36" rx="3"/><rect x="212" y="22" width="24" height="36" rx="3"/></g>
+     <text x="35" y="54" fill="#F4EAD7" font-size="13" text-anchor="middle" font-family="Instrument Sans">lead</text>
+     <text x="156" y="78" fill="#8A8676" font-size="12" text-anchor="middle" font-family="Instrument Sans">five more picks</text>
+    </svg>
+    <h3>The Raising: six a day</h3>
+    <ul>
+     <li>A draw weighted by craft score (weight is score to the 4th power), seeded by the date so it's repeatable.</li>
+     <li>It prefers a new language and a new domain, relaxing that step by step. The lead is the best score. A short day isn't padded.</li>
+     <li>Scheduled 14 days ahead. Domain shelves show up to 6 of each domain's top 24, reshuffled weekly.</li>
+    </ul>
+   </div>
+   <div class="card">
+    <svg viewBox="0 0 240 92" aria-hidden="true">
+     <rect x="4" y="22" width="172" height="40" rx="4" fill="none" stroke="#BEB6A4" stroke-width="1.5"/>
+     <text x="16" y="47" fill="#BEB6A4" font-size="13" font-family="JetBrains Mono">markdown parser</text>
+     <rect x="182" y="22" width="54" height="40" rx="4" fill="#000" stroke="#D8A65E" stroke-width="1.5"/>
+     <text x="209" y="47" fill="#F4EAD7" font-size="13" text-anchor="middle" font-family="Instrument Sans">Raise</text>
+     <text x="4" y="84" fill="#8A8676" font-size="12" font-family="Instrument Sans">up to 8 results, matched in the browser</text>
+    </svg>
+    <h3>Summon: search</h3>
+    <ul>
+     <li>The hero's <span class="raise">Raise</span> button is a search button, not a random pick.</li>
+     <li>The browser matches words (BM25F) across name, topics, description, epitaph, keywords and excerpt, over both files. A result must cover half the words; an exact name comes first.</li>
+     <li>No stars sort: "We don't do that here." The smarter meaning-based search (vectors plus keywords) exists on the Python server, but the static site doesn't use it.</li>
+    </ul>
+   </div>
+   <div class="card">
+    <svg viewBox="0 0 240 92" aria-hidden="true">
+     <g fill="none" stroke-width="1.5"><path d="M4 18 H236" stroke="#BEB6A4"/><path d="M4 38 H236" stroke="#8A8676"/><path d="M4 58 H236" stroke="#2C4634"/><path d="M4 78 H236" stroke="#2C4634"/></g>
+     <circle cx="168" cy="70" r="4" fill="#9BDBA6"/>
+     <text x="176" y="74" fill="#F4EAD7" font-size="12" font-family="JetBrains Mono">0 stars</text>
+     <text x="4" y="12" fill="#8A8676" font-size="12" font-family="Instrument Sans">surface</text>
+     <text x="4" y="90" fill="#8A8676" font-size="12" font-family="Instrument Sans">the deep</text>
+    </svg>
+    <h3>The Descent: the drawer</h3>
+    <ul>
+     <li>Stars are depth. The canvas labels the least-starred repos, eligible first.</li>
+     <li>Clicking one opens the Exhumation report: Lifeline, What we looked at, Our call, and Open on GitHub.</li>
+     <li>It's read-only. Despite the name, nobody can report anything from it.</li>
+    </ul>
+   </div>
+  </div>
+  <div class="note"><p><b style="color:var(--ink)">Search engines can't find a single repo through Necromancer.</b> The sitemap lists one address (the home page), there's no page per repo, and the RSS feed carries only the last 14 days of daily picks. Someone searching Google for a repo lands on GitHub, never here.</p></div>
+ </div>
+</section>
+
+<section class="band alt">
+ <div class="wrap">
+  <h2>Resurfacing: the 180-day rest</h2>
+  <p class="lead" style="margin-bottom:18px">Once raised, a repo sits out for six months on either side of any day being scheduled, then goes back into the draw. Search and the drawer ignore the rest; it only applies to the daily six.</p>
+  <div class="scroll" style="border:0"><svg class="tl" viewBox="0 0 1000 150" role="img" aria-label="Timeline: a repo raised on day 0 can't be picked for any day from 180 days before to 180 days after, then rejoins the weighted draw.">
+   <rect x="80" y="52" width="420" height="34" fill="#2C4634" opacity=".55"/>
+   <line x1="40" y1="69" x2="960" y2="69" stroke="#8A8676" stroke-width="1.5"/>
+   <line x1="290" y1="40" x2="290" y2="98" stroke="#9BDBA6" stroke-width="2"/>
+   <circle cx="290" cy="69" r="7" fill="#9BDBA6"/>
+   <line x1="500" y1="44" x2="500" y2="94" stroke="#74AD80" stroke-width="1.5" stroke-dasharray="4 4"/>
+   <line x1="80" y1="44" x2="80" y2="94" stroke="#74AD80" stroke-width="1.5" stroke-dasharray="4 4"/>
+   <path d="M500 69 H940" stroke="#74AD80" stroke-width="4"/>
+   <text x="290" y="30" fill="#F4EAD7" font-size="14" text-anchor="middle" font-family="Instrument Sans">raised (day 0)</text>
+   <text x="185" y="118" fill="#BEB6A4" font-size="13" text-anchor="middle" font-family="Instrument Sans">can't be picked</text>
+   <text x="395" y="118" fill="#BEB6A4" font-size="13" text-anchor="middle" font-family="Instrument Sans">can't be picked</text>
+   <text x="80" y="140" fill="#8A8676" font-size="12" text-anchor="middle" font-family="JetBrains Mono">day -180</text>
+   <text x="500" y="140" fill="#8A8676" font-size="12" text-anchor="middle" font-family="JetBrains Mono">day +180</text>
+   <text x="720" y="52" fill="#F4EAD7" font-size="14" text-anchor="middle" font-family="Instrument Sans">back in the weighted draw</text>
+   <text x="720" y="100" fill="#BEB6A4" font-size="13" text-anchor="middle" font-family="Instrument Sans">no limit on how often after that</text>
+  </svg></div>
+  <div class="figs" style="margin-top:14px">
+   <div><b>1,552</b><span>shown repos ready before any repeat</span></div>
+   <div><b>258</b><span>days of picks that covers</span></div>
+   <div><b>1,100</b><span>needed to fill 180 days (decision 5)</span></div>
+   <div><b>3 + 12</b><span>days shown, days scheduled ahead</span></div>
+  </div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap">
+  <h2>Ways out, and ways back</h2>
+  <p class="lead" style="margin-bottom:18px">No row is ever deleted. A repo leaves the site through a filter, and only some exits have a way back.</p>
+  <table class="stack">
+   <thead><tr><th>What happens</th><th>What the database does</th><th>Back on the site?</th></tr></thead>
+   <tbody>
+    <tr><td data-l="What happens">Dropped by the sieve</td><td data-l="Database">Never becomes a row today. v4 records it as not admitted, with its rule.</td><td data-l="Back?">Only if a later census sees it change (v4 watch).</td></tr>
+    <tr><td data-l="What happens">Judged Abandoned, Dead or Bot-made</td><td data-l="Database">Kept, hidden by the export filter.</td><td data-l="Back?">Not on its own: nothing re-judges it. A manual re-run can, or a maintainer siding with a contributor who disputes it.</td></tr>
+    <tr><td data-l="What happens">Held for a person</td><td data-l="Database">Stays Unknown and counts as a failed try. After 3 tries the queue skips it.</td><td data-l="Back?">When someone settles it. Until then it quietly waits.</td></tr>
+    <tr><td data-l="What happens">Archived on GitHub</td><td data-l="Database"><code>refresh</code> updates the flag; the label stays.</td><td data-l="Back?">No, not while it's archived. 6 Alive repos are in this state now.</td></tr>
+    <tr><td data-l="What happens">Deleted on GitHub</td><td data-l="Database"><code>refresh</code> notices but changes nothing. v4 marks it gone.</td><td data-l="Back?">It never left. A deleted repo that was shown stays in <code>pool.js</code>.</td></tr>
+    <tr><td data-l="What happens">Raised in the daily six</td><td data-l="Database">Logged with the day.</td><td data-l="Back?">Yes, after 180 days.</td></tr>
+    <tr><td data-l="What happens">Contributors disagree with the label</td><td data-l="Database">A maintainer settles it; the community never overwrites a maintainer.</td><td data-l="Back?">As settled, at the next export.</td></tr>
+   </tbody>
+  </table>
+ </div>
+</section>
+
+<section class="band alt">
+ <div class="wrap">
+  <h2>The loops that feed it back</h2>
+  <div class="two">
+   <div>
+    <h3>People: contributions <span class="tag">in code, parked</span></h3>
+    <p style="color:var(--dim)">Someone signs in with GitHub (no permissions asked) and labels up to 30 repos a day, or 10 while new. Each label needs one to three second looks from others. A confirmed label sets the status only if the repo is still Unknown. If it clashes with an existing verdict, nothing is overwritten and a maintainer decides. The page ("The Dig: Bring out your dead.") stays parked until a lawyer reads the contributor terms.</p>
+   </div>
+   <div>
+    <h3>Time: watch <span class="tag p">planned</span></h3>
+    <p style="color:var(--dim)">Each new census is compared with the last one. New repos run the whole funnel. A changed push date, archived flag or README sends a repo back to the facts station. Deleted repos are marked gone. Today there's only <code>refresh</code>, run by hand: it updates facts and the archived flag, but never triggers a new verdict.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap">
+  <h2>What this map turned up</h2>
+  <p class="lead" style="margin-bottom:10px">Places where the code and the decisions have drifted apart, found while tracing the route.</p>
+  <ul class="finds">
+   <li><b>The star floor is still there.</b> Decision 24 says no star floor, but the sampler still starts at 10 stars, and the site still says "We only dig between 10 and 5,000 stars".</li>
+   <li><b>Empty and README-less repos get through today.</b> Those two rules exist only in the plan. The code fetches the empty flag and never uses it.</li>
+   <li><b>Held repos drop out silently.</b> A hold is saved as a failed try, so after three tries a held repo leaves the queue with no one told.</li>
+   <li><b>Hidden means hidden for good.</b> A repo judged Abandoned that comes back to life stays hidden until someone re-runs it by hand.</li>
+   <li><b>Deleted repos stay on the site.</b> <code>refresh</code> notices a repo has gone but leaves the row alone, so the site can link to a 404.</li>
+   <li><b>No page per repo.</b> Search engines see only the home page, so nobody finds a raised repo through Google.</li>
+   <li><b>Site search matches words, not meaning.</b> The meaning-based search in Python isn't reachable from the static site.</li>
+   <li><b>608 shown repos have no domain.</b> They can be raised and searched, but never sit on a shelf.</li>
+  </ul>
+ </div>
+</section>
+
+<footer class="band alt">
+ <div class="wrap">
+  <p class="foot">Traced from the code and docs on 7 December 2026: <code>src/necromancer</code>, <code>FRONTEND</code>, <code>docs/archive/PROJECT_PLAN-2026-09.md</code>, <code>docs/DECISIONS.md</code> and <code>docs/STATE.md</code>. Today's counts are from the 5,840-repo pool. The funnel shares are from step M2; the judging speeds are from the laptop and Kaggle runs on 6 December.</p>
+ </div>
+</footer>
+
+<script>
+{
+const svg = document.getElementById('route');
+const C = {bg:'#0B100E', ink:'#F4EAD7', dim:'#BEB6A4', faint:'#8A8676', leaf:'#74AD80', leafb:'#9BDBA6', leafd:'#2C4634', ember:'#D8A65E'};
+const y0 = 236, H = 170, landY = 488;
+const h = s => s / 100 * H;
+// The sieve, in funnel order: share left after each rule (step M2), and where each drop lands.
+const left = [100, 71.9, 71.2, 58.9, 38.2, 37.2];
+const drops = [
+  {name:'Forks', m:'149.5M', built:true, xs:280, xl:290},
+  {name:'Archived', m:'3.6M', built:true, xs:330, xl:410},
+  {name:'Empty', m:'65.6M', built:false, xs:380, xl:522},
+  {name:'No README', m:'110.2M', built:false, xs:430, xl:642},
+  {name:'Not software', m:'4.9M', built:false, xs:480, xl:766}
+];
+const xJudge = 950, xTaper = 1000, thread = 18, xEnd = 1150;
+let s = '';
+const T = (x, y, txt, o = {}) => `<text x="${x}" y="${y}" fill="${o.c || C.dim}" font-size="${o.fs || 13}" text-anchor="${o.a || 'middle'}" font-family="${o.f || 'Instrument Sans'}"${o.w ? ` font-weight="${o.w}"` : ''}${o.it ? ' font-style="italic"' : ''}>${txt}</text>`;
+s += `<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="${C.leafb}"/></marker><marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="${C.leaf}"/></marker></defs>`;
+
+// Band: flat top, bottom edge stepping up at each rule, then tapering after the judge.
+const pts = [[30, y0], [xTaper, y0], [xTaper + 30, y0], [xEnd, y0], [xEnd, y0 + thread], [xTaper + 30, y0 + thread], [xTaper, y0 + h(left[5]) * .55], [xJudge, y0 + h(left[5])]];
+for (let i = drops.length - 1; i >= 0; i--) {
+  pts.push([drops[i].xs + 10, y0 + h(left[i + 1])], [drops[i].xs - 10, y0 + h(left[i])]);
+}
+pts.push([30, y0 + H]);
+s += `<path d="M${pts.map(p => p.join(' ')).join(' L')} Z" fill="${C.leafd}" stroke="${C.leaf}" stroke-width="1.2" stroke-linejoin="round"/>`;
+
+// Drops peel off downward as ribbons, width true to their share.
+drops.forEach((d, i) => {
+  const t = Math.max(h(left[i] - left[i + 1]), 2.5);
+  const yc = y0 + h(left[i]) - t / 2;
+  const path = `M${d.xs - 10} ${yc} C${d.xs + (d.xl - d.xs) * .85} ${yc} ${d.xl} ${yc + (landY - yc) * .3} ${d.xl} ${landY}`;
+  s += `<path d="${path}" fill="none" stroke="${C.ember}" stroke-width="${t}"${d.built ? '' : ` stroke-dasharray="7 4" opacity=".85"`}/>`;
+  s += T(d.xl, landY + 24, d.name, {c: C.ink, fs: 14, w: 600});
+  s += T(d.xl, landY + 42, d.m + (d.built ? ', today' : ', planned'), {c: C.dim, fs: 12, f: 'JetBrains Mono'});
+});
+s += T(521, landY + 76, 'left the funnel: 62.8%, about 334 million', {c: C.faint, fs: 13, it: true});
+
+// After the judge: hidden and held, share unknown.
+const yb = y0 + h(left[5]);
+s += `<path d="M${xJudge - 14} ${yb - 9} C${xJudge + 6} ${yb - 9} ${xJudge - 30} ${yb + 60} ${xJudge - 30} ${landY}" fill="none" stroke="${C.ember}" stroke-width="12" opacity=".6"/>`;
+s += `<path d="M${xJudge + 18} ${yb - 4} C${xJudge + 70} ${yb - 4} ${xJudge + 95} ${yb + 60} ${xJudge + 95} ${landY}" fill="none" stroke="${C.ember}" stroke-width="3"/>`;
+s += T(xJudge - 30, landY + 24, 'Hidden', {c: C.ink, fs: 14, w: 600});
+s += T(xJudge - 30, landY + 42, 'kept, not re-judged', {c: C.dim, fs: 12});
+s += T(xJudge + 95, landY + 24, 'Held', {c: C.ink, fs: 14, w: 600});
+s += T(xJudge + 95, landY + 42, 'for a person', {c: C.dim, fs: 12});
+s += T(xJudge + 30, landY + 76, 'share not known yet', {c: C.faint, fs: 13, it: true});
+
+// The census gate (planned) and the facts station.
+s += `<line x1="170" y1="${y0 - 10}" x2="170" y2="${y0 + H + 10}" stroke="${C.leafb}" stroke-width="2" stroke-dasharray="5 4"/>`;
+// Today's way in: the sampler, a hairline that skips the census and sieve.
+s += `<path d="M86 ${y0} C86 ${y0 - 18} 100 ${y0 - 18} 120 ${y0 - 18} L790 ${y0 - 18} C826 ${y0 - 18} 840 ${y0 - 12} 840 ${y0 - 2}" fill="none" stroke="${C.leaf}" stroke-width="2" marker-end="url(#ah2)"/>`;
+s += T(455, y0 - 28, 'today: the sampler, 5,840 repos so far, 10 to 5,000 stars, forks and archived left out', {c: C.leaf, fs: 12.5});
+
+// Loops: watch (planned) and resurfacing (built).
+s += `<path d="M1032 ${y0 - 4} C1032 156 846 156 846 ${y0 - 6}" fill="none" stroke="${C.leafb}" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ah)"/>`;
+s += T(939, 160, 'watch: changed? read again', {c: C.leafb, fs: 12});
+s += `<path d="M${xEnd - 6} ${y0 - 4} C${xEnd - 6} 168 1064 168 1064 ${y0 - 6}" fill="none" stroke="${C.leaf}" stroke-width="1.6" marker-end="url(#ah2)"/>`;
+s += T(1106, 174, 'rests 180 days', {c: C.leaf, fs: 12});
+
+// The site: three ways a visitor meets the repo.
+const outs = [['The Raising, 6 a day', -34], ['Summon, search', 9], ['The Descent, drawer', 52]];
+outs.forEach(([name, dy], i) => {
+  const ys = y0 + 3 + i * 6, ye = y0 + dy;
+  s += `<path d="M${xEnd} ${ys} C${xEnd + 22} ${ys} ${xEnd + 22} ${ye} ${xEnd + 44} ${ye}" fill="none" stroke="${C.leaf}" stroke-width="5"/>`;
+  s += T(xEnd + 52, ye + 4.5, name, {c: C.ink, fs: 13, a: 'start'});
+});
+s += T(1090, y0 + thread + 20, 'not to scale from here', {c: C.faint, fs: 12, it: true});
+
+// Station labels across the top.
+const st = [
+  ['I', 'Exist', ['532M public', 'repos'], 30, 'start'],
+  ['II', 'Census', ['planned: list', 'all, 44 days'], 170],
+  ['III', 'Sieve', ['5 rules, in', 'funnel order'], 380],
+  ['IV', 'Facts', ['one query', 'per 10 repos'], 840],
+  ['V', 'Judge', ['rules, then', 'Bolt'], 950],
+  ['VI', 'Pool', ['1,642 shown', 'today'], 1050],
+  ['VII', 'Site', ['one page,', '3 ways in'], 1170]
+];
+st.forEach(([n, name, lines, x, a = 'middle']) => {
+  s += T(x, 34, n, {c: C.leaf, fs: 13, f: 'Cinzel', a});
+  s += T(x, 62, name, {c: C.ink, fs: 24, f: 'Cormorant Garamond', a, w: 500});
+  lines.forEach((ln, j) => { s += T(x, 84 + j * 17, ln, {c: C.dim, fs: 12, f: 'JetBrains Mono', a}); });
+  if (x > 100 && x !== 380) s += `<line x1="${x}" y1="${x === 170 ? 110 : 114}" x2="${x}" y2="${x === 1050 || x === 1170 ? 150 : (x === 840 || x === 950 ? 140 : y0 - 34)}" stroke="${C.faint}" stroke-width="1" stroke-dasharray="2 3"/>`;
+});
+s += `<line x1="380" y1="112" x2="380" y2="${y0 - 44}" stroke="${C.faint}" stroke-width="1" stroke-dasharray="2 3"/>`;
+s += T(60, y0 + H / 2 + 5, '532M', {c: C.ink, fs: 22, f: 'Cormorant Garamond', a: 'start', w: 500});
+s += T(560, y0 + h(left[5]) / 2 + 5, '198M', {c: C.ink, fs: 22, f: 'Cormorant Garamond', w: 500});
+svg.innerHTML = s;
+}
+</script>
+</body>
+</html>
