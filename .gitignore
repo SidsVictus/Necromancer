@@ -44,3 +44,6 @@ Thumbs.db
 # Windows and screenshot clutter
 desktop.ini
 Screenshot*.png
+
+# Project documents stay on this machine, never on GitHub (owner, 2026-12-10)
+docs/

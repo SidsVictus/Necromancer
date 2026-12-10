@@ -18,7 +18,6 @@ Two things come out of it:
 
 Status: work in progress. The corpus is a 5,040-project test sample, the
 Archivist's models are not chosen yet, and the site is not deployed.
-`docs/STATE.md` has today's numbers, generated from the database.
 
 ## How it works
 
@@ -46,8 +45,6 @@ GitHub ─ sampler ─ evidence ─ database ─ heuristic ─ Archivist ─ emb
    releases, issue handling. No stars in it.
 8. **Daily picks.** Six a day, spread across domains and languages.
 9. **Search.** Meaning and keywords together, eligible projects only.
-
-The reasons behind the rules are in `docs/DECISIONS.md`.
 
 ## Set up
 
@@ -78,7 +75,7 @@ Run `necromancer --help` (or `python -m necromancer.cli --help`) for the full li
 | Find and name domains | `necromancer domains build`, then `necromancer domains report` |
 | Search from the terminal | `necromancer search "split chinese text into words"` |
 | Score, pick and export the site data | `necromancer daily` |
-| Numbers, and `docs/STATE.md` | `necromancer status --write` |
+| Numbers | `necromancer status --write` |
 | Run the site and the API together | `necromancer serve` then open http://127.0.0.1:8000 |
 
 No model is preset. Name the providers to try and give each a model in `.env`:
@@ -121,7 +118,6 @@ other's labels; a label counts once a second person who cannot see it agrees.
 The backend is built and switched off until an OAuth app and a session secret
 are configured (see `.env.example`). The page for it is parked in
 `FRONTEND-PARKED/contribute/` and is not linked from the site.
-Terms: `docs/CONTRIBUTOR_TERMS.md`.
 
 ## The benchmark
 
@@ -146,7 +142,6 @@ alembic/           database migrations
 FRONTEND/          the site
 FRONTEND-PARKED/   the contribution page, kept aside for now
 tests/             unit tests and the benchmark fixtures
-docs/              decisions, state, terms, reports
 tools/             one-off checks and report generators
 ```
 
