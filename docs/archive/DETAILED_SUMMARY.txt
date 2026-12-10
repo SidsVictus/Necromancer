@@ -1,7 +1,7 @@
-NECROMANCER — DETAILED PROJECT SUMMARY
+NECROMANCER: DETAILED PROJECT SUMMARY
 =========================================
 DATE: 2026-09-26
-SESSION: Full Pipeline Operational — Classification Benchmarks + Visualizations
+SESSION: Full Pipeline Operational, Classification Benchmarks + Visualizations
 
 ================================================================
 1. PROJECT OVERVIEW
@@ -104,7 +104,7 @@ VERIFIED NUMBERS:
 These are non-negotiable. Do not change any of them.
 
 ZERO BUDGET: No paid APIs. Free tier only.
-NO SELF-HOSTED MODELS: RTX 3050, 6GB VRAM — too small.
+NO SELF-HOSTED MODELS: RTX 3050, 6GB VRAM, too small.
 NO AGE-BASED RULES: Old finished tools are not dead.
 BINARY CLASSIFICATION: ELIGIBLE vs INELIGIBLE primary.
 RANKING: No star weight. completeness x novelty x domain_pct.
@@ -147,7 +147,7 @@ github/client.py:
   - Async httpx for GitHub REST API
   - Proactive pacing (2.5s search, 0.15s core)
   - Retry-After header parsing for 429/403
-  - Token rotation (per-org limit — rotation doesn't help)
+  - Token rotation (per-org limit: rotation doesn't help)
   - Methods: get_repo, get_readme, get_file_content,
     get_issues, search_repos
 
@@ -227,15 +227,15 @@ scripts/embed_corpus.py:
   - CLI: --batch option
   - Local sentence-transformers
 
-5.11 EVALUATION HARNESS — DELETED (2026-09-27)
+5.11 EVALUATION HARNESS: DELETED (2026-09-27)
 -----------------------------------------------
-scripts/eval_archivist.py   (v1) — DELETED: dropped UNKNOWN from the denominator
-scripts/eval_archivist_v2.py (v2) — DELETED: counted UNKNOWN as FAIL, but was fed a
+scripts/eval_archivist.py   (v1): DELETED: dropped UNKNOWN from the denominator
+scripts/eval_archivist_v2.py (v2): DELETED: counted UNKNOWN as FAIL, but was fed a
   hand-picked AI fixture (57 famous repos, ZERO overlap with the 5,040-repo corpus),
   so it measured AI-vs-AI, not production performance.
   Its snapshot-cache idea was ported into archivist_benchmark.py before removal.
 
-5.12 CANONICAL HARNESS — archivist_benchmark.py
+5.12 CANONICAL HARNESS: archivist_benchmark.py
 -----------------------------------------------
 scripts/archivist_benchmark.py:
   - THE benchmark. Deterministic, human-auditable
@@ -251,7 +251,7 @@ scripts/archivist_benchmark.py:
     --refresh re-fetches. Predictions are never cached
   - Usage: python -m necromancer.scripts.archivist_benchmark --provider groq --model gpt-oss-120b --pace 2.0
 
-5.12b GROUND-TRUTH DRAW — draw_benchmark_set.py
+5.12b GROUND-TRUTH DRAW: draw_benchmark_set.py
 -----------------------------------------------
 scripts/draw_benchmark_set.py:
   - Draws the labelling set LABEL-BLIND: no status column, no heuristic
@@ -356,13 +356,13 @@ EMBEDDING STATUS:
   - ChromaDB: data/chroma/
 
 DOMAINS:
-  - 3 domains created (HDBSCAN clustering) — need 5,000+ for meaningful clusters
+  - 3 domains created (HDBSCAN clustering): need 5,000+ for meaningful clusters
 
 LLM PROVIDER STATUS (2026-09-26):
-  - NIM (Nemotron 3 Super): PRIMARY — works, 40 RPM, no daily cap, but frequent 429/503; slower (~8s/repo)
-  - Groq (gpt-oss-120b): BACKUP — quota reset, fast (~2.6s/repo) but batch fails at scale (413/429 TPM limit)
-  - Gemini (3.6 Flash): UNRELIABLE — constant 429/503 at volume, not recommended
-  - Cerebras: BLOCKED — 402 billing required
+  - NIM (Nemotron 3 Super): PRIMARY, works, 40 RPM, no daily cap, but frequent 429/503; slower (~8s/repo)
+  - Groq (gpt-oss-120b): BACKUP, quota reset, fast (~2.6s/repo) but batch fails at scale (413/429 TPM limit)
+  - Gemini (3.6 Flash): UNRELIABLE, constant 429/503 at volume, not recommended
+  - Cerebras: BLOCKED, 402 billing required
 
 GITHUB API:
   - REST: Working with proactive pacing (2.5s search, 0.15s core)
@@ -386,7 +386,7 @@ VISUALIZATIONS:
 7. CLASSIFICATION BENCHMARK RESULTS (2026-09-26)
 ================================================================
 
-*** SUPERSEDED 2026-09-27 — DO NOT QUOTE THESE NUMBERS ***
+*** SUPERSEDED 2026-09-27: DO NOT QUOTE THESE NUMBERS ***
 The fixture was AI-drawn: 57 famous repos with ZERO overlap with the 5,040-repo
 corpus, so the models were graded on repos production never sees. Ground truth is
 now human-labelled (60 repos drawn label-blind from the jar + a stale stratum).
@@ -403,13 +403,13 @@ QUICK TEST (10 repos, balanced):
 FULL TEST (54 repos, 3 fetch failures excluded):
 | Provider | Binary Acc | Binary F1 | 4-way Acc | 4-way F1 | Time | UNKNOWN/FAIL |
 |----------|------------|-----------|-----------|----------|------|--------------|
-| Groq (gpt-oss-120b) | 53.7% | 47.2% | 37.0% | 28.1% | 187s | 20 (37%) — batch 413/429 |
+| Groq (gpt-oss-120b) | 53.7% | 47.2% | 37.0% | 28.1% | 187s | 20 (37%), batch 413/429 |
 | NIM (Nemotron 3 Super) | 83.3% | 68.6% | 68.5% | 39.5% | 438s | 2 (4%) |
 
 KEY FINDINGS:
 - Groq wins on speed and quick-test accuracy, but batch API hits 413/429 at scale → many FAILs.
 - NIM is slower (~8s/repo) but reliable (4% FAIL), higher full-test accuracy.
-- **NIM 0% COMPLETE recall** on full test (all 7 COMPLETE repos predicted MAINTAINED) — regression vs earlier small-sample tests.
+- **NIM 0% COMPLETE recall** on full test (all 7 COMPLETE repos predicted MAINTAINED), regression vs earlier small-sample tests.
 - Groq over-predicts MAINTAINED; NIM over-predicts ELIGIBLE.
 - Gemini 3.6 Flash unusable at volume (constant 429/503).
 

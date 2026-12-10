@@ -73,8 +73,10 @@ class Settings(BaseSettings):
     site_url: str = "https://necromancer.surge.sh/"
     # Verdicts the site may not show, by the start of `classified_by`, comma separated. NVIDIA's hosted
     # endpoints ("nim:") are a trial for testing only: their answers may not be used in production or
-    # handed on, so a repo they judged is exported as not judged yet. Blank = show every verdict.
-    public_hidden_judges: str = "nim:"
+    # handed on, so a repo they judged is exported as not judged yet. "legacy" verdicts (before 5 Dec) came
+    # from hosted providers, NVIDIA's among them, with no record of which, so they are hidden too; local
+    # Bolt re-judged them on 8 Dec. Blank = show every verdict.
+    public_hidden_judges: str = "nim:,legacy"
 
     # API server
     api_host: str = "127.0.0.1"

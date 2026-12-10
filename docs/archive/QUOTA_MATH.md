@@ -1,4 +1,4 @@
-# Quota Math — GraphQL-Based Pipeline (Verified 2026-09-26)
+# Quota Math: GraphQL-Based Pipeline (Verified 2026-09-26)
 
 ## 1. Pipeline Architecture
 
@@ -14,13 +14,13 @@ Two GitHub APIs working together:
 
 ---
 
-## 2. GraphQL Cost — MEASURED
+## 2. GraphQL Cost, MEASURED
 
 **Test**: 10 real GitHub repos (Python, JS, Go, Rust, Java, PHP, TS, C)
 
 **Query**: README + language-conditional deps (1-2 files) + 3 issues without labels
 
-**Result**: **1 point per query** — flat cost, not per-node.
+**Result**: **1 point per query**, flat cost, not per-node.
 
 | Repository | Language | Stars | Cost |
 |------------|----------|-------|------|
@@ -38,7 +38,7 @@ Two GitHub APIs working together:
 
 ---
 
-## 3. Throughput Math — MEASURED
+## 3. Throughput Math, MEASURED
 
 ### GraphQL Fetch
 
@@ -85,7 +85,7 @@ Two GitHub APIs working together:
 
 ## 5. LLM Classification Quota & Benchmarks (2026-09-26)
 
-### NIM (Nemotron 3 Super) — PRIMARY
+### NIM (Nemotron 3 Super): PRIMARY
 
 | Metric | Value | Notes |
 |--------|-------|-------|
@@ -96,7 +96,7 @@ Two GitHub APIs working together:
 | Time for 1M repos | ~230 days | At 7.5s/repo |
 | Failure rate | ~4% (503/429) | Circuit breaker 5 failures → 60s cooldown |
 
-### Groq (gpt-oss-120b) — BACKUP
+### Groq (gpt-oss-120b): BACKUP
 
 | Metric | Value | Notes |
 |--------|-------|-------|
@@ -107,7 +107,7 @@ Two GitHub APIs working together:
 | Time for 5,000 repos (single) | ~3.6 hours | At 2.6s/repo, no failures |
 | Failure rate (single) | ~5% (429) | 15s backoff per retry |
 
-### Gemini (3.6 Flash) — TERTIARY
+### Gemini (3.6 Flash): TERTIARY
 
 | Metric | Value | Notes |
 |--------|-------|-------|
@@ -118,7 +118,7 @@ Two GitHub APIs working together:
 
 ### Benchmark Results (archivist_benchmark.py, FAIL counted as wrong)
 
-> **SUPERSEDED 2026-09-27 — DO NOT QUOTE.** Ran on an AI-drawn fixture with
+> **SUPERSEDED 2026-09-27: DO NOT QUOTE.** Ran on an AI-drawn fixture with
 > **0 overlap** with the 5,040-repo corpus. The ground truth is now human-labelled
 > (60 repos, drawn label-blind). Re-run the harness for real numbers.
 
@@ -133,13 +133,13 @@ Two GitHub APIs working together:
 
 | Provider | Binary Acc | Binary F1 | 4-way Acc | 4-way F1 | Time | FAIL/UNKNOWN |
 |----------|------------|-----------|-----------|----------|------|--------------|
-| Groq (gpt-oss-120b) | 53.7% | 47.2% | 37.0% | 28.1% | 187s | 20 (37%) — batch 413/429 |
+| Groq (gpt-oss-120b) | 53.7% | 47.2% | 37.0% | 28.1% | 187s | 20 (37%), batch 413/429 |
 | NIM (Nemotron 3 Super) | 83.3% | 68.6% | 68.5% | 39.5% | 438s | 2 (4%) |
 
 **Key Findings:**
 - Groq wins on speed & quick-test accuracy, but batch API fails at scale (413/429 TPM).
 - NIM slower (~8s/repo) but reliable (4% FAIL), higher full-test accuracy.
-- **NIM 0% COMPLETE recall** on full test (all 7 COMPLETE predicted MAINTAINED) — regression.
+- **NIM 0% COMPLETE recall** on full test (all 7 COMPLETE predicted MAINTAINED), regression.
 - Groq over-predicts MAINTAINED; NIM over-predicts ELIGIBLE.
 
 ### Heuristic Pre-Filter Savings (Estimates)

@@ -3,6 +3,8 @@ Old documents, kept as a record. Do not rely on their numbers.
 PROJECT_PLAN-2026-09.md   The plan as it stood in September 2026. Its status
                           ticks and figures drifted from the code and the
                           database. The current plan is docs/PROJECT_PLAN.md.
+                          Its end now lists every plan version (v1 to v4)
+                          and the proposed v4 census funnel (2026-12-06).
 DETAILED_SUMMARY.txt      A hand-written handoff that repeats most of the old
                           plan. The bug log in it is still worth reading.
 QUOTA_MATH.md             The GraphQL cost measurement in it is sound. The

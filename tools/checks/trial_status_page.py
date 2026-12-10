@@ -160,11 +160,18 @@ def repos_section() -> str:
             + table(["Verdict", *[label for _, label in sources], "Total"], body, total) + "</section>")
 
 
+def last_index(lines: list[str], pred) -> int:
+    return max((i for i, l in enumerate(lines) if pred(l)), default=-1)
+
+
 def intake_section() -> str:
     hours = read_jsonl(INTAKE / "hours.jsonl")
     added = read_jsonl(INTAKE / "added.jsonl")
-    log = tail(INTAKE / "intake.log", 6)
-    stopped = any("hours reached" in l or "STOP file" in l or "stopping" in l for l in log)
+    # The keeper sends a restarted intake's output to keeper/intake.out, so read whichever log is newer, and
+    # call it stopped only if a stop line comes after the latest start line.
+    logs = [q for q in (INTAKE / "intake.log", TRIAL / "keeper" / "intake.out") if q.exists()]
+    log = tail(max(logs, key=lambda q: q.stat().st_mtime), 200) if logs else []
+    stopped = last_index(log, lambda l: "hours reached" in l or "STOP file" in l or "stopping" in l)         > last_index(log, lambda l: "intake for" in l)
     per_hour: dict[int, dict] = {}
     for r in added:
         h = per_hour.setdefault(r.get("hour", 0), {"census": 0, "sampler": 0})
@@ -186,7 +193,8 @@ def bolt_section() -> str:
     if not passes:
         return ""
     lines = tail(JUDGE_LOG, 3000)
-    ended = any(l.startswith("=== loop ended") for l in lines)
+    # A loop that ended (laptop shut down) and was started again by the keeper writes new passes after the end line.
+    ended = last_index(lines, lambda l: l.startswith("=== loop ended")) > last_index(lines, lambda l: l.startswith("=== pass at"))
     start = max((i for i, l in enumerate(lines) if l.startswith("=== pass at")), default=0)
     current = lines[start:]
     finished = any("failed rows keep their old status" in l for l in current)

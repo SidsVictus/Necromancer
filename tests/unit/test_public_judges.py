@@ -1,4 +1,5 @@
-"""Verdicts from NVIDIA's hosted trial endpoints may not be shown: the site treats those repos as not judged."""
+"""Verdicts from NVIDIA's hosted trial endpoints, and the legacy ones of unknown provider, may not be shown:
+the site treats those repos as not judged."""
 from necromancer.config import settings
 from necromancer.db.models import Repo, RepoStatus
 from necromancer.export import shape
@@ -24,15 +25,15 @@ def eligible_names(db) -> set[str]:
     return {r.full_name for r in db.query(Repo).filter(*shape.eligible_filter())}
 
 
-def test_hosted_verdicts_never_reach_the_pool(tmp_db):
+def test_hosted_and_legacy_verdicts_never_reach_the_pool(tmp_db):
     seed(tmp_db)
-    assert eligible_names(tmp_db) == {"o/r1", "o/r2", "o/r6"}
+    assert eligible_names(tmp_db) == {"o/r2", "o/r6"}
 
 
 def test_ledger_counts_hosted_verdicts_as_not_judged(tmp_db):
     seed(tmp_db)
     s = shape.get_stats(session=tmp_db)
-    assert s["exhumed"] == 6 and s["awaiting"] == 3 and s["judged"] == 3 and s["eligible"] == 3
+    assert s["exhumed"] == 6 and s["awaiting"] == 4 and s["judged"] == 2 and s["eligible"] == 2
     v = {x["id"]: x["count"] for x in s["byVerdict"]}
     assert sum(v.values()) == 6
 
