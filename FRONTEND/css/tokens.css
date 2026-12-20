@@ -28,9 +28,18 @@
   /* ---- Colour: the rare warm note (dormancy figures and warnings only) ---- */
   --ember: #D8A65E;
 
-  /* ---- Colour: gold (the Raise button and medals; nothing else) ---- */
+  /* ---- Colour: gold (buttons and medals; nothing else) ---- */
   --gold: #D8A65E;
   --gold-bright: #EBC27C;
+
+  /* ---- Buttons: one style for every button on the site, the Raise button.
+     Black, cream lettering, a gold border; on hover the border brightens and a soft gold glow appears.
+     Do not add other button colours: size modifiers only (.btn--sm). ---- */
+  --btn-bg: #000;
+  --btn-fg: var(--bone);
+  --btn-border: var(--gold);
+  --btn-border-hover: var(--gold-bright);
+  --btn-glow: 0 0 0 5px rgba(216, 166, 94, .12), 0 10px 40px -12px rgba(235, 194, 124, .45);
 
   /* ---- Colour: language dots (muted on purpose) ---- */
   --lang-python: #7FA8D6;

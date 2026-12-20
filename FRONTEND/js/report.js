@@ -278,7 +278,8 @@
         '<section class="exh__part" aria-labelledby="exh-reads">' +
           '<h4 class="exh__label sr-only" id="exh-reads">What we looked at</h4>' +
           (r.excerpt
-            ? '<figure class="exh__readme"><blockquote><p>The author says, \u201C' + esc(r.excerpt) + '\u201D</p></blockquote></figure>'
+            ? '<figure class="exh__readme"><figcaption class="exh__says">In its maker\u2019s words</figcaption>' +
+              '<blockquote><p>' + esc(r.excerpt) + '</p></blockquote></figure>'
             : '') +
           factsHTML(r) +
         '</section>' +

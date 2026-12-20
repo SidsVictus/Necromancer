@@ -232,35 +232,40 @@
   margin: 0;
   padding: 0;
 }
-.exh__readme figcaption {
-  margin-bottom: var(--space-3);
-  font-family: var(--font-mono);
-  font-size: .64rem;
-  letter-spacing: .14em;
+/* The label sits on its own line, in the same small caps as the other card labels. */
+.exh__readme .exh__says {
+  margin-bottom: var(--space-4);
+  font-family: var(--font-caps);
+  font-size: .62rem;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: .32em;
   text-transform: uppercase;
-  color: var(--bone-faint);
+  color: var(--leaf);
 }
+/* The maker's own words: a quote set apart by a thin leaf rule, with hanging marks. */
 .exh__readme blockquote {
   position: relative;
   margin: 0;
+  padding: var(--space-2) 0 var(--space-2) 1.5em;
+  border-left: 1px solid rgba(116, 173, 128, .45);
   font-family: var(--font-display);
-  font-size: 1.24rem;
-  font-weight: 500;
-  line-height: 1.48;
-  color: var(--bone-dim);
+  font-style: italic;
+  font-size: 1.3rem;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--bone);
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
-.exh__readme blockquote::before {
-  content: none;
-  position: absolute;
-  left: -28px;
-  top: -.1em;
-  font-size: 2.4em;
-  line-height: 1;
+.exh__readme blockquote p { margin: 0; }
+.exh__readme blockquote p::before,
+.exh__readme blockquote p::after {
+  font-style: normal;
   color: var(--leaf);
-  opacity: .8;
 }
+.exh__readme blockquote p::before { content: "\201C"; margin-right: .06em; }
+.exh__readme blockquote p::after { content: "\201D"; margin-left: .04em; }
 
 .exh__facts {
   display: grid;
@@ -388,7 +393,6 @@
   .exh__head { padding-right: 28px; }
   .exh__vine { height: min(170px, calc(100% + 6px)); right: -14px; }
   .exh__name { margin-top: var(--space-5); }
-  .exh__readme { padding-left: 0; }
   .exh__readme blockquote { font-size: 1.16rem; }
   .exh__facts { grid-template-columns: 5.6rem minmax(0, 1fr); }
   .exh__aside { display: block; margin: 2px 0 0; }

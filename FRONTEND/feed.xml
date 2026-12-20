@@ -120,7 +120,7 @@
       <pubDate>Thu, 17 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>swarm-ai-research/swarm: SWARM provides a framework to measure emergent safety risks that appear when multiple AI agents interact.</title>
+      <title>swarm-ai-research/swarm: SWARM is a research framework for measuring emergent failures and testing governance in multi-agent systems.</title>
       <link>https://github.com/swarm-ai-research/swarm</link>
       <description>Lead pick for 2026-12-16. Python · Maintained. SWARM: System-Wide Assessment of Risk in Multi-agent systems</description>
       <guid isPermaLink="false">necromancer:2026-12-16:swarm-ai-research-swarm</guid>
