@@ -1,148 +1,169 @@
 # Necromancer
 
-A search engine for the GitHub projects that deserved better.
+Good code doesn't die. It gets buried.
 
 Popular projects get shown, and shown projects get more popular. Everything
-else sinks: finished tools, careful libraries, projects that do one job well
-and were never noticed. Necromancer digs for those. It reads projects with
-between 10 and 5,000 stars, decides which are alive or finished (as opposed to
-abandoned, dead, or a list of links nobody wrote), and makes them findable by
-what they do rather than by what they are called.
+else sinks: finished tools, careful libraries, things that do one job well and
+never got a single star. Necromancer digs through GitHub for those, reads each
+one, decides whether anyone is home, and puts the keepers where people can
+find them. Stars are printed. They are never used to rank anything.
 
-Two things come out of it:
+Live at **https://necromancer.surge.sh**: a static site with six picks a day
+and a search box that runs in your browser.
 
-- **Search by problem.** Describe what you need. Results are ranked by fit.
-  Stars are shown and never used.
-- **Six projects a day** you have probably never heard of, with no repeats
-  for six months.
+## Status, 20 December 2026
 
-Status: work in progress. The corpus is a 5,040-project test sample, the
-Archivist's models are not chosen yet, and the site is not deployed.
+It is early. Here is what is actually true.
+
+| Part | State |
+|------|-------|
+| Collector | Running. Adds a few hundred repos an hour while the one machine it runs on is switched on. |
+| Database | About 150,000 repos. Most are not judged yet. |
+| Judge | Paused. Only the collector runs while a new judge is tested. |
+| Site | Live, with about 5,000 judged keepers. Automatic publishing is paused too, so the site lags the database. |
+| Daily picks | Built ahead by `necromancer daily`, which is not on a schedule yet. When the built days run out, the site keeps showing the last one. |
+| Fast filter | A small classifier, in trial. Paused. |
+| Census of all of GitHub | Planned. Not started. |
 
 ## How it works
 
 ```
-GitHub ─ sampler ─ evidence ─ database ─ heuristic ─ Archivist ─ embeddings ─ domains
-                                                                      │           │
-                                                                    search    craft score ─ daily picks ─ export ─ site
-                                                                      └──────────── API ──────────────────────────┘
+ GitHub's list of every public repo         GitHub search (the sampler)
+ random pages, any star count               language x stars x last push
+              |                                          |
+ free rules: fork, mirror, archived,                     |
+ disabled, empty, no README, not software                |
+              +---------------------+--------------------+
+                                    |
+             full fetch (GraphQL): README, file tree, manifests,
+             issues, pull requests, releases, commits
+                                    |
+                             SQLite database
+                                    |
+             rules, no model: archived, deprecated, a link dump,
+             too little written down to judge
+                                    |
+             small classifier (planned fast filter, paused)
+                                    |
+             the judge: one model reads the evidence and answers
+              +---------------------+--------------------+
+   kept: Alive, Finished                   buried: Abandoned, Dead, Bot-made
+              |
+   necromancer daily: score, pick six a day, export  ->  static site on surge.sh
 ```
 
-1. **Sampler.** Draws projects from every language × star bucket × last-push
-   age, so quiet old projects get in as well as busy ones.
-2. **Evidence.** One GraphQL query per project: README, file tree, manifests,
-   issue and pull-request counts, releases, commit history.
-3. **Heuristic.** Settles only the obvious (archived, explicitly deprecated,
-   a link dump).
-4. **Archivist.** An LLM reads the evidence and answers: alive, finished,
-   abandoned, dead or generated, with a reason and a one-line summary. Every
-   verdict records which model and prompt made it. An error is stored as
-   unknown, never as a guess.
-5. **Embeddings.** Cleaned text, embedded locally with sentence-transformers.
-6. **Domains.** Found from the data by clustering and named automatically.
-   There is no fixed list.
-7. **Craft score.** How well made a project looks: README, licence, tests,
-   releases, issue handling. No stars in it.
-8. **Daily picks.** Six a day, spread across domains and languages.
-9. **Search.** Meaning and keywords together, eligible projects only.
+**Two ways in.** The collector reads random pages of GitHub's own list of public
+repos, mostly repos with no stars. That is the point: there is no star floor. It
+also runs the older sampler (`necromancer fetch`), which draws evenly by language,
+star bucket (10 to 5,000 by default) and last push, so quiet old projects get in.
+
+**Rules first.** From the random pages, forks, mirrors, archived, disabled or
+empty repos, repos with no README, and repos whose name and description alone
+show they are not software (a profile page, a website's source) are dropped
+before they are stored. Before the judge, more rules settle what a plain fact
+can: archived, deprecated in so many words, a generated list of links. Repos with
+too little written down to judge are hidden without a model call. Hidden, not
+condemned: they go back in the queue when someone writes a README.
+
+## The judge
+
+The model first says what a repo is: a project, a script's output, a catalogue,
+a personal page or site, or nothing. Only a project can be kept, and when the
+rules disagree with a "keep", a person decides. Every verdict records the model,
+the prompt and the reason. An error or a contradiction is stored as not judged.
+We do not guess.
+
+- **Nemotron 3.5 Bolt E4B**, open weights (OpenMDW-1.1), run locally through
+  llama.cpp (`tools/local/`). Every keeper on the site was judged this way.
+  Switched off for now.
+- **NVIDIA's hosted copy of Bolt** was used for testing only, as NVIDIA's trial
+  terms require. Its verdicts never reach the site (`PUBLIC_HIDDEN_JUDGES` in
+  `src/necromancer/config.py`). Neither do verdicts from before 5 December 2026,
+  because nobody recorded which model made them.
+- **Google's Gemini Decision 2**, free tier, is on trial against a fixed exam of
+  3,000 repos. It does not write; it picks from fixed answers (kind and status)
+  and gives each a probability. Nothing it says is stored or shown yet.
+
+## The census, planned
+
+GitHub's own list holds about 532 million public repos, estimated from a random
+sample of 10,000. About 92% of them have no stars at all. The free rules above
+leave about 198 million, and every one of those needs reading. The collector
+already samples that list at random. Reading all of it has not started. One
+model call per repo does not stretch to 198 million, which is why the small
+classifier exists: settle the easy ones cheaply, send the judge only the unsure.
+
+## Who pays
+
+Not the owner. No paid APIs, rented GPUs, paid data or paid hosting come out of
+the owner's pocket. Everything runs on free tiers, free
+data and open-weight models on the owner's own machine. Sponsors, donated
+credits and GPU time are welcome, provided the project survives the gift ending.
 
 ## Set up
 
-Python 3.11 or newer.
-
 ```bash
-python -m venv .venv
+python -m venv .venv              # Python 3.11 or newer
 .venv\Scripts\activate            # Windows; `source .venv/bin/activate` elsewhere
 pip install -e ".[dev,api]"
-cp .env.example .env              # add a GitHub token; LLM keys only if you classify
-python -m pytest tests/unit -q
+cp .env.example .env              # add a GitHub token; model keys only if you judge
+python -m pytest tests/unit -q    # no network, no keys, no database needed
 ```
 
 The database (`data/necromancer.db`) and the vector store (`data/chroma/`) are
-created on first use and are not in git.
+created on first use. `data/` is not in git.
 
 ## Commands
 
-Run `necromancer --help` (or `python -m necromancer.cli --help`) for the full list.
-
 | Step | Command |
 |------|---------|
-| Draw projects from GitHub | `necromancer fetch --per-cell 10` |
-| Fill in evidence for stored projects | `necromancer refresh` |
-| See what classifying would do, for nothing | `necromancer classify --dry-run --limit 3` |
-| Classify | `necromancer classify --providers <name> --model <name>=<model id>` |
-| Embed | `necromancer embed` (`--force` to redo everything) |
-| Find and name domains | `necromancer domains build`, then `necromancer domains report` |
+| Sample repos by language, stars and last push | `necromancer fetch --per-cell 10` (`--dry-run` shows the plan) |
+| Fill in evidence for stored repos | `necromancer refresh` |
+| See what judging would send, for nothing | `necromancer classify --dry-run --limit 3` |
+| Judge with a local Bolt server | `necromancer classify --providers local --model nemotron-bolt --concurrency 4` |
+| Score, build the daily picks, export the site | `necromancer daily` |
+| Export the site's data files only | `necromancer export site` |
+| Numbers | `necromancer status` |
 | Search from the terminal | `necromancer search "split chinese text into words"` |
-| Score, pick and export the site data | `necromancer daily` |
-| Numbers | `necromancer status --write` |
-| Run the site and the API together | `necromancer serve` then open http://127.0.0.1:8000 |
+| Run the site and the API together | `necromancer serve`, then open http://127.0.0.1:8000 |
 
-No model is preset. Name the providers to try and give each a model in `.env`:
+`necromancer --help` lists the rest. No judge model is preset, and any
+OpenAI-compatible endpoint works (`src/necromancer/agents/providers.py`).
 
-```
-ARCHIVIST_PROVIDERS=nim,groq
-ARCHIVIST_NIM_MODEL=<model id>
-ARCHIVIST_GROQ_MODEL=<model id>
-```
+The collector is `tools/checks/trial_intake.py`. `trial_keeper.py` restarts it
+and the other trial jobs unless a stop file in `data/trial/` says no, and
+`site_autopublish.py` exports and publishes when the data changed. All three are
+written for one Windows machine: expect to change paths.
 
-Any OpenAI-compatible endpoint works; see `src/necromancer/agents/providers.py`.
+## Left over from the first design
 
-## The site
+The first version was a search engine over a 5,040-repo sample. These parts
+still run on that sample only, and have not been rebuilt for the larger database:
 
-`FRONTEND/` is a static site with no build step. Open `FRONTEND/index.html`,
-or run `necromancer serve` to get the site with live search behind it.
-`necromancer daily` regenerates its data files (`FRONTEND/data/repos.js` and
-`pool.js`), the RSS feed and the sitemap. `.github/workflows/pages.yml`
-publishes it to GitHub Pages when run by hand.
+- **Embeddings and domains** (`necromancer embed`, `necromancer domains build`):
+  local sentence-transformers, then clusters named automatically. The site's
+  domain shelves come from here.
+- **Craft score** (`necromancer score`): how well made a repo looks, no stars in
+  it. It orders the picks and the search pool.
+- **Meaning-based search**: `necromancer search` and the API, over embedded
+  repos only. The live site's search matches words, in the browser, over every
+  judged keeper. It does not read minds.
 
-All of the landing page's wording is in `FRONTEND/index.html`.
-
-## The API
-
-`necromancer serve` answers under `/api`; `/api` lists every endpoint and
-`/api/docs` describes them.
-
-```
-GET /api/search?q=arbitrary+precision+math&language=Python&limit=10
-GET /api/feed                    today's six
-GET /api/domains                 the domains found in the data
-GET /api/repos/{owner}/{name}    one project, and similar ones
-GET /api/stats                   the numbers
-```
-
-## Contributions
-
-People can sign in with GitHub, hand in a project with a label, and check each
-other's labels; a label counts once a second person who cannot see it agrees.
-The backend is built and switched off until an OAuth app and a session secret
-are configured (see `.env.example`). The page for it is parked in
-`FRONTEND-PARKED/contribute/` and is not linked from the site.
-
-## The benchmark
-
-The Archivist is measured against 200 projects labelled by a person who cannot
-see any model's answer.
-
-```bash
-necromancer benchmark status                 # how many are labelled
-# label in tests/fixtures/eval_labeling_form.html, then export
-necromancer benchmark import-labels <export.json>
-necromancer benchmark run --provider <name> --model <model id>
-```
-
-The headline is precision and recall on the projects that should be buried,
-printed beside what "always say eligible" would score.
+Also built: contributions (sign in with GitHub, label projects, check other
+people's labels), switched off with the page parked in `FRONTEND-PARKED/contribute/`;
+and a benchmark of 200 repos for a person to label blind. None labelled yet.
 
 ## Layout
 
 ```
 src/necromancer/   the package (commands/ holds one module per command group)
 alembic/           database migrations
-FRONTEND/          the site
-FRONTEND-PARKED/   the contribution page, kept aside for now
+FRONTEND/          the live site: static, no build step
+FRONTEND-PARKED/   the contribution page, kept aside
 tests/             unit tests and the benchmark fixtures
-tools/             one-off checks and report generators
+tools/checks/      the collector, the trial jobs and one-off measurements
+tools/local/       download and start Bolt locally (Windows, NVIDIA GPU)
+scripts/           daily.sh and daily.ps1, for whatever scheduler you trust
 ```
 
 ## Licence
