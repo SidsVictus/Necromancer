@@ -85,9 +85,9 @@
       <pubDate>Thu, 17 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>DougTrajano/pydantic-ai-skills: It provides support for Agent Skills within the Pydantic AI framework, enabling modular task handling for AI agents.</title>
+      <title>DougTrajano/pydantic-ai-skills: Pydantic AI Skills implements agent skill support by adding remote registries and bundled file execution capabilities.</title>
       <link>https://github.com/DougTrajano/pydantic-ai-skills</link>
-      <description>Pick for 2026-12-17. Python · Maintained. Remote skill registries and bundled-file execution for Agent Skills in Pydantic AI.</description>
+      <description>Pick for 2026-12-17. Python · Maintained. Agent Skills are modular packages of instructions, resources, and scripts that teach an agent to handle a specialized task. On disk, a skill is just a folder: a SKILL.md file holding a name, a description, and Markdown instructions, plus any reference documents and executable scripts the task needs.</description>
       <guid isPermaLink="false">necromancer:2026-12-17:dougtrajano-pydantic-ai-skills</guid>
       <pubDate>Thu, 17 Dec 2026 00:00:00 +0000</pubDate>
     </item>
@@ -127,7 +127,7 @@
       <pubDate>Wed, 16 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>Vladimir-Human/ru-marketplace-mcp: It provides real-time price comparison and structured data access (MCP) for a wide range of Russian and Chinese online marketplaces.</title>
+      <title>Vladimir-Human/ru-marketplace-mcp: Ru Marketplace MCP provides read only price comparison across 51 Russian and Chinese marketplaces for AI agents.</title>
       <link>https://github.com/Vladimir-Human/ru-marketplace-mcp</link>
       <description>Pick for 2026-12-16. Python · Maintained. Живые цены, остатки, рейтинги, отзывы и реквизиты продавцов с 51 площадки РФ и Китая через Model Context Protocol (MCP): маркетплейсы, электроника и ПК-железо, 12 продуктовых сетей с экспресс-доставкой, 6 строительных сетей (DIY), 4 аптечные сети, 5 цифровых и игровых площадок, книги, косметика, одежда, детские…</description>
       <guid isPermaLink="false">necromancer:2026-12-16:vladimir-human-ru-marketplace-mcp</guid>

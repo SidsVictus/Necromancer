@@ -276,10 +276,9 @@
         '</section>' +
 
         '<section class="exh__part" aria-labelledby="exh-reads">' +
-          '<h4 class="exh__label" id="exh-reads">What we looked at</h4>' +
+          '<h4 class="exh__label sr-only" id="exh-reads">What we looked at</h4>' +
           (r.excerpt
-            ? '<figure class="exh__readme"><figcaption>Start of the README</figcaption>' +
-              '<blockquote><p>' + esc(r.excerpt) + '</p></blockquote></figure>'
+            ? '<figure class="exh__readme"><blockquote><p>The author says, \u201C' + esc(r.excerpt) + '\u201D</p></blockquote></figure>'
             : '') +
           factsHTML(r) +
         '</section>' +
@@ -288,7 +287,6 @@
           '<h4 class="exh__label" id="exh-verdict">Our call</h4>' +
           '<p class="exh__verdict-line"><span class="exh__verdict-glyph">' + (st === 'unexamined' ? RING : LEAF) + '</span>' +
             esc(S.verdict || 'Not checked yet.') + '</p>' +
-          (S.note ? '<p class="exh__verdict-note">' + esc(S.note) + '</p>' : '') +
         '</section>' +
 
         '<div class="exh__actions">' +

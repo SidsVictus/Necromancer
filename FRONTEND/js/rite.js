@@ -255,7 +255,7 @@
           statusSpan(r)
         ));
       });
-      lines.push(BLANK, outLine(N.esc('  ' + rows.length + ' found, ranked by what they do and not by stars'), 't-dim'));
+      lines.push(BLANK, outLine(N.esc('  ' + rows.length + ' found, ranked by what they do'), 't-dim'));
     } else {
       lines.push(outLine('  nothing in this small sample answers that', 't-dim'));
     }
@@ -293,7 +293,7 @@
     if (isNum(L.awaiting)) stat.push(['waiting', N.fmt.num(L.awaiting), '']);
     if (isNum(L.languages)) {
       var names = (L.byLanguage || []).map(function (x) { return x && x.name; }).filter(Boolean);
-      stat.push(['languages', N.fmt.num(L.languages), names.join(' ')]);
+      stat.push(['languages', N.fmt.num(L.languages), names.slice(0, 4).join(' ') + (names.length > 4 ? ' and more' : '')]);
     }
     if (L.snapshot && N.fmt.date(L.snapshot)) stat.push(['snapshot', L.snapshot, '']);
     if (stat.length) {

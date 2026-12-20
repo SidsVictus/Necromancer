@@ -552,7 +552,7 @@
   margin: 0;
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: var(--step-5);
+  font-size: var(--step-3);
   line-height: .92;
   letter-spacing: -.02em;
   color: var(--bone);
@@ -739,7 +739,7 @@
 @media (max-width: 420px) {
   .rite__step { --node: 56px; }
   .rite__glyph { width: 34px; height: 34px; }
-  .figure__num { font-size: clamp(2.5rem, 12vw, 3rem); }
+  .figure__num { font-size: clamp(1.5rem, 6.5vw, 2rem); }
   .figure__label { letter-spacing: .24em; }
 }
 
