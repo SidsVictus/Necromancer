@@ -25,6 +25,7 @@ import time
 from collections import Counter, deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Callable
 
 import typer
@@ -55,6 +56,7 @@ class ClassifyOptions:
     retry_failed: bool = False
     reclassify_legacy: bool = False
     order: str = "id"
+    first: str | None = None  # a file of repo names to take before the rest, in its order
     dry_run: bool = False
     concurrency: int = 1
 
@@ -92,13 +94,33 @@ def _ordering(order: str):
     return [Repo.id]
 
 
+def read_first(path: str | None) -> dict[str, int]:
+    """owner/name (lower case) -> place in the file. A missing file means no preference."""
+    if not path or not Path(path).exists():
+        return {}
+    rank: dict[str, int] = {}
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        name = line.strip().lower()
+        if name and not name.startswith("#"):
+            rank.setdefault(name, len(rank))
+    return rank
+
+
 def select_queue(session: Session, opts: ClassifyOptions) -> list[int]:
     if opts.order not in ORDERS:
         raise ValueError(f"--order must be one of: {', '.join(ORDERS)}")
-    stmt = select(Repo.id).where(queue_condition(opts)).order_by(*_ordering(opts.order))
-    if opts.limit and opts.limit > 0:
-        stmt = stmt.limit(opts.limit)
-    return list(session.scalars(stmt))
+    rank = read_first(opts.first)
+    if not rank:
+        stmt = select(Repo.id).where(queue_condition(opts)).order_by(*_ordering(opts.order))
+        if opts.limit and opts.limit > 0:
+            stmt = stmt.limit(opts.limit)
+        return list(session.scalars(stmt))
+    rows = session.execute(select(Repo.id, Repo.full_name).where(queue_condition(opts))
+                           .order_by(*_ordering(opts.order))).all()
+    named = sorted((r for r in rows if (r.full_name or "").lower() in rank), key=lambda r: rank[r.full_name.lower()])
+    rest = [r for r in rows if (r.full_name or "").lower() not in rank]
+    ids = [r.id for r in named + rest]
+    return ids[:opts.limit] if opts.limit and opts.limit > 0 else ids
 
 
 def queue_breakdown(session: Session, opts: ClassifyOptions) -> dict[str, int]:
@@ -443,6 +465,8 @@ def classify(
     reclassify_legacy: bool = typer.Option(False, "--reclassify-legacy",
                                            help="Also re-judge rows labelled by the old pipeline."),
     order: str = typer.Option("id", "--order", help="Queue order: id, oldest-push, newest-push or random."),
+    first: str = typer.Option(None, "--first", help="File of owner/name lines to judge before the rest, in "
+                                                    "its order (the rest follow --order)."),
     dry_run_: bool = typer.Option(False, "--dry-run", help="Show what would be sent, including one full prompt. "
                                                            "Sends nothing, writes nothing."),
     concurrency: int = typer.Option(1, "--concurrency", "-c", help="Rows in flight at once."),
@@ -458,7 +482,7 @@ def classify(
 
     init_db()
     opts = ClassifyOptions(limit=limit, providers=providers, model=model, max_attempts=max(1, max_attempts),
-                           retry_failed=retry_failed, reclassify_legacy=reclassify_legacy, order=order,
+                           retry_failed=retry_failed, reclassify_legacy=reclassify_legacy, order=order, first=first,
                            dry_run=dry_run_, concurrency=max(1, concurrency))
     out = typer.echo
     if opts.dry_run:

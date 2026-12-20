@@ -29,7 +29,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from trial_rounds_doc import bolt_passes  # noqa: E402
+from trial_rounds_doc import LOOSE, SAFE, bolt_passes  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 TRIAL = ROOT / "data" / "trial"
@@ -40,6 +40,8 @@ INTAKE = TRIAL / "intake"
 CLASSIFIER = TRIAL / "classifier"
 NOTES = TRIAL / "notes.json"
 PROGRESS_RE = re.compile(r"\[\s*(\d+)/(\d+)\]")
+BOLT_FLOOR = 1700   # repos an hour Bolt should judge at least (local Bolt on this laptop's GPU does about that)
+HIDDEN = ("nim:", "legacy")  # verdicts the site may not show (config public_hidden_judges)
 SAFE, LOOSE = "5% leak cut", "99% cut"
 VERDICTS = [("MAINTAINED", "Alive"), ("COMPLETE", "Finished"), ("ABANDONED", "Abandoned"), ("DEAD", "Dead"),
             ("GENERATED", "Bot-made"), ("NOTHING_TO_READ", "Too little to judge"),
@@ -96,11 +98,13 @@ def tail(path: Path, n_lines: int = 400) -> list[str]:
     return path.read_text(encoding="utf-8", errors="replace").splitlines()[-n_lines:]
 
 
-def table(head: list[str], rows: list[list], total: list | None) -> str:
+def table(head: list[str], rows: list[list], total: list | None, scroll: str | None = None) -> str:
+    """scroll: an id. The table then sits in a box of fixed height that opens at its newest (last) row."""
     th = "".join(f"<th>{esc(h)}</th>" for h in head)
     body = "".join("<tr>" + "".join(f"<td>{esc(c)}</td>" for c in r) + "</tr>" for r in rows)
     foot = ("<tfoot><tr>" + "".join(f"<td>{esc(c)}</td>" for c in total) + "</tr></tfoot>") if total else ""
-    return f"<table><thead><tr>{th}</tr></thead><tbody>{body}</tbody>{foot}</table>"
+    t = f"<table><thead><tr>{th}</tr></thead><tbody>{body}</tbody>{foot}</table>"
+    return f'<div class="scroll" data-scroll="{esc(scroll)}">{t}</div>' if scroll else t
 
 
 def tag(label: str) -> str:
@@ -139,6 +143,87 @@ def notes_section(notes: list[dict]) -> str:
                      f'{"Question for you" if q else "From Claude"}</b><span>{esc(local(x.get("utc")))}</span>'
                      f"</header>{body}{button}</article>")
     return "".join(items)
+
+
+def per_hour(times: list[datetime], hours: float = 3.0) -> float:
+    """Average an hour over the last `hours` hours."""
+    now = datetime.now(timezone.utc)
+    return sum(1 for t in times if (now - t).total_seconds() <= hours * 3600) / hours
+
+
+def utc(text: str) -> datetime:
+    d = datetime.fromisoformat(str(text).replace("Z", "+00:00").replace(" ", "T"))
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def tile(label: str, value: str, sub: str, warn: bool = False) -> str:
+    return (f'<div class="tile{" warn" if warn else ""}"><span>{esc(label)}</span><b>{esc(value)}</b>'
+            f"<small>{esc(sub)}</small></div>")
+
+
+def switch_tile() -> str:
+    """Who judges now, from tools/checks/judge_switch.py's state."""
+    path = TRIAL / "judge_switch.json"
+    if not path.exists():
+        return tile("Who judges", "not set", "the judge switch has not run yet")
+    st = json.loads(path.read_text(encoding="utf-8"))
+    since = local(st.get("since"))
+    if st.get("mode") == "hosted":
+        return tile("Who judges", "NVIDIA", f"since {since}; the GPU is off. Under {BOLT_FLOOR:,} an hour for an "
+                    "hour and the GPU takes over")
+    last = st.get("last_test")
+    tested = f" Last test: {last['rate']:,} an hour." if last else ""
+    nxt = ("NVIDIA is being tested now (20 minutes)" if st.get("probe")
+           else f"NVIDIA rests, tested again at {local(st.get('rest_until'))}")
+    return tile("Who judges", "Local GPU", f"since {since}. {nxt}.{tested}")
+
+
+def glance_section() -> str:
+    """The few numbers that say how the run is going, each with what it means."""
+    hidden = " or ".join(f"classified_by like '{h}%'" for h in HIDDEN)
+    (usable, test_only, waiting, total), = db_query(
+        f"select sum(status != 'UNKNOWN' and classified_by is not null and not ({hidden})), "
+        f"sum(status != 'UNKNOWN' and ({hidden})), "
+        "sum(status = 'UNKNOWN' and coalesce(classify_attempts, 0) = 0), count(*) from repos")
+    judged = db_query("select last_attempt_at, classified_by from repos where status != 'UNKNOWN' and "
+                      "last_attempt_at > datetime('now', '-3 hours') and classified_by not in ('kind-rule', 'heuristic')")
+    bolt = per_hour([utc(t) for t, _ in judged], 1.0)
+    recent = [b for t, b in judged if (datetime.now(timezone.utc) - utc(t)).total_seconds() <= 1800]
+    judge = ("local GPU" if sum(b.startswith("local:") for b in recent) >= len(recent) / 2 else "NVIDIA") if recent else "nobody"
+    added = per_hour([utc(r["added_utc"]) for r in read_jsonl(INTAKE / "added.jsonl")[-20000:] if r.get("added_utc")])
+    rounds = [r for r in read_jsonl(CLASSIFIER / "rounds.jsonl") if r.get("retrained_on")]
+    knows = rounds[-1]["retrained_on"] if rounds else 0
+    day = [r for r in rounds if (utc(rounds[-1]["utc"]) - utc(r["utc"])).total_seconds() <= 24 * 3600] if rounds else []
+    span = (utc(day[-1]["utc"]) - utc(day[0]["utc"])).total_seconds() / 3600 if len(day) > 1 else 0
+    learns = (day[-1]["retrained_on"] - day[0]["retrained_on"]) / span if span else 0
+    fixed = [s for s in read_jsonl(CLASSIFIER / "fixed_exam.jsonl") if s.get("label", "").startswith("round ")]
+    alone = (f"{fixed[-1]['decides_alone']:.1f}%", f"of the 3,000-repo fixed exam, {fixed[-1]['slips']} of "
+             f"{fixed[-1]['hides']} hides slipping ({fixed[-1]['label']})") if fixed else ("not yet", "")
+    if not fixed and rounds:
+        t = next(iter(rounds[-1].get("tests", {}).values()), None)
+        cut = (t or {}).get("cuts", {}).get(SAFE)
+        if cut:
+            alone = (f"{cut['share']:.1f}%", f"of round {rounds[-1]['round']}'s exam ({t['compared']} repos); "
+                     f"{cut['hides_shown']} of {cut['hides']} hides slipped")
+    gap = bolt - added
+    if waiting and gap > 0:
+        backlog = f"clears in about {waiting / gap:.0f} hours at these speeds"
+    elif waiting:
+        backlog = f"growing by about {-gap:,.0f} an hour"
+    else:
+        backlog = "none waiting"
+    tiles = [
+        tile("Verdicts the site can use", n(usable), f"of {n(total)} repos. {n(test_only)} more were judged by "
+             "NVIDIA or before 5 Dec: test only, never shown"),
+        tile("Waiting for Bolt", n(waiting), backlog, warn=bool(waiting) and gap <= 0),
+        tile("Collector", f"{added:,.0f} an hour", "new repos found on GitHub (last 3 hours)"),
+        tile("Bolt", f"{bolt:,.0f} an hour", f"repos judged (last hour), now by {judge}; the floor is "
+             f"{BOLT_FLOOR:,} an hour", warn=bolt < BOLT_FLOOR),
+        tile("Classifier learns", f"{learns:,.0f} an hour", f"new repos trained on (last day); it knows {n(knows)}"),
+        tile("Classifier decides alone", *alone),
+    ]
+    tiles.insert(4, switch_tile())
+    return '<section><h2>At a glance</h2><div class="tiles">' + "".join(tiles) + "</div></section>"
 
 
 def repos_section() -> str:
@@ -185,7 +270,7 @@ def intake_section() -> str:
         rows.append([hour, done, n(c), n(s), n(c + s)])
     return (f'<section><h2>New repos from GitHub {tag("stopped" if stopped else "running")}</h2>'
             + table(["Hour", "Finished at", "Census", "Sampler", "Total"], rows,
-                    ["Total", "", n(tc), n(ts), n(tc + ts)]) + "</section>")
+                    ["Total", "", n(tc), n(ts), n(tc + ts)], scroll="intake") + "</section>")
 
 
 def bolt_section() -> str:
@@ -206,16 +291,17 @@ def bolt_section() -> str:
         if last and not finished and not ended:
             m = next((PROGRESS_RE.search(l) for l in reversed(current) if PROGRESS_RE.search(l)), None)
             so_far = f"{int(m.group(1)):,} of {int(m.group(2)):,} so far" if m else "starting"
-            rows.append([i, p["start"].astimezone().strftime("%H:%M"), so_far, "", "", "", ""])
+            rows.append([i, p["start"].astimezone().strftime("%d %b, %H:%M"), p["judge"], so_far, "", "", "", ""])
             continue
         for k in tot:
             tot[k] += p[k]
-        rows.append([i, p["start"].astimezone().strftime("%H:%M"), n(p["rows"]), n(p["eligible"]),
-                     n(p["ineligible"]), n(p["thin"]), n(p["failed"])])
+        rows.append([i, p["start"].astimezone().strftime("%d %b, %H:%M"), p["judge"], n(p["rows"]),
+                     n(p["eligible"]), n(p["ineligible"]), n(p["thin"]), n(p["failed"])])
     return (f'<section><h2>Bolt judging the new repos {tag(state)}</h2>'
-            + table(["Pass", "Started", "Repos read", "Shown", "Hidden", "Too little to judge", "No verdict"],
-                    rows, ["Total", "", n(tot["rows"]), n(tot["eligible"]), n(tot["ineligible"]), n(tot["thin"]),
-                           n(tot["failed"])]) + "</section>")
+            + table(["Pass", "Started", "Judge", "Repos read", "Shown", "Hidden", "Too little to judge",
+                     "No verdict"], rows, ["Total", "", "", n(tot["rows"]), n(tot["eligible"]),
+                                           n(tot["ineligible"]), n(tot["thin"]), n(tot["failed"])], scroll="bolt")
+            + "</section>")
 
 
 def rounds_section() -> str:
@@ -240,7 +326,7 @@ def rounds_section() -> str:
     busy = bool(retraining) and "retraining" in retraining[-1]
     return (f'<section><h2>Classifier rounds {tag("running" if busy else "waiting")}</h2>'
             + table(["Round", "Time", "Exam", "Repos", "Decides alone", "Hides slipped", "Looser setting",
-                     "Learning"], rows, ["Total", "", "", n(total), "", "", "", ""])
+                     "Learning"], rows, ["Total", "", "", n(total), "", "", "", ""], scroll="rounds")
             + '<p class="dim small">Full story, round by round: docs/Trial Rounds.docx</p></section>')
 
 
@@ -265,6 +351,13 @@ th{color:var(--dim);font-weight:600}tfoot td{font-weight:700;border-bottom:none;
 .note header{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px}.note header span{color:var(--faint);font-size:13px}
 .note button{margin-top:4px;background:none;color:var(--leafb);border:1px solid var(--leaf);border-radius:6px;padding:4px 12px;cursor:pointer;font:600 13px "Segoe UI",sans-serif}
 footer{color:var(--faint);font-size:13px;margin-top:20px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.tile{background:var(--bg3);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.tile span{color:var(--dim);font-size:13px;font-weight:600}.tile b{font:500 26px/1.2 Georgia,serif;font-variant-numeric:tabular-nums}
+.tile small{color:var(--faint);font-size:13px;line-height:1.4}.tile.warn{border-color:var(--ember)}.tile.warn b{color:var(--ember)}
+.scroll{max-height:340px;overflow:auto;margin:4px 0 8px;border-bottom:1px solid var(--line)}
+.scroll table{margin:0}.scroll thead th{position:sticky;top:0;background:var(--bg2);z-index:1}
+.scroll tfoot td{position:sticky;bottom:0;background:var(--bg2)}
 """
 
 
@@ -309,6 +402,15 @@ MARK_SCRIPT = """<script>
       note.remove();
     });
   });
+  document.querySelectorAll("[data-scroll]").forEach(function (box) {
+    var key = "necromancer-trial-scroll-" + box.dataset.scroll, saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem(key) || "null"); } catch (e) {}
+    box.scrollTop = saved && !saved.bottom ? saved.top : box.scrollHeight;
+    box.addEventListener("scroll", function () {
+      var bottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
+      try { sessionStorage.setItem(key, JSON.stringify({top: box.scrollTop, bottom: bottom})); } catch (e) {}
+    });
+  });
   refresh();
   maybeSeen();
   document.addEventListener("visibilitychange", maybeSeen);
@@ -333,7 +435,8 @@ def build() -> None:
     now = datetime.now().strftime("%d %b, %H:%M")
     notes = load_notes()
     oq = len(open_questions(notes))
-    body = notes_section(notes) + repos_section() + intake_section() + bolt_section() + rounds_section()
+    body = (notes_section(notes) + glance_section() + repos_section() + intake_section() + bolt_section()
+            + rounds_section())
     icons = {"plain": dot(None), "green": dot("#74AD80"), "orange": dot("#D8A65E")}
     titles = {"plain": "Trial run", "green": "\U0001F7E2 Trial run: something new",
               "orange": "\U0001F7E0 Trial run: question for you"}

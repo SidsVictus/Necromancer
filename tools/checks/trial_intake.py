@@ -114,7 +114,7 @@ async def cheap_facts(gql, node_ids: list[str]) -> list[dict]:
     async def look_up(ids: list[str], tries: int = 0) -> list[dict]:
         try:
             body = await gql.query(mc.GQL, {"ids": ids})
-        except GraphQLError:
+        except (GraphQLError, ValueError):  # ValueError: GitHub now and then answers with an empty, non-JSON body
             if len(ids) > 1:
                 half = len(ids) // 2
                 return await look_up(ids[:half]) + await look_up(ids[half:])
@@ -157,6 +157,8 @@ async def store_full(gql, survivors: list[dict], known: set[int], hour: int, how
                 gid = data.get("github_id")
                 if gid != f.get("github_id") or gid in known or data.get("is_fork") or data.get("archived"):
                     continue
+                if not (data.get("readme") or "").strip():
+                    continue  # the sieve saw a README file, but it is blank or under a name the fetch does not read
                 s.add(new_repo(data, stratum=STRATUM, source=SOURCE, now=now))
                 known.add(gid)
                 added += 1
@@ -199,6 +201,85 @@ async def census_hour(gh, gql, known: set[int], hour: int, target: int, max_page
 # Sampler repos
 # ---------------------------------------------------------------------------
 
+SIEVE_JUDGE = "sieve"
+#: Verdicts the sieve may replace: none yet, or Bolt's (being rechecked anyway). Never a person's or Gemini's.
+SIEVE_MAY_REPLACE = "(classified_by is null or classified_by like 'local:%' or classified_by like 'nim:%')"
+
+
+def readme_under_other_name(file_tree: str | None) -> bool:
+    """True when the stored file list shows a README the full fetch never asks for (README.MD, ReadMe.md,
+    README.rdoc ...): a real README the text column is missing, so not a reason to sieve the repo out."""
+    from necromancer.github.graphql_client import README_PATHS
+
+    tried = {p for p in README_PATHS if "/" not in p}
+    names = [n.strip().rstrip("/") for n in (file_tree or "").split(",")]
+    return any(mc.README_RE.match(n) and n not in tried for n in names if n)
+
+
+def stored_sieve_hit(row: dict) -> str | None:
+    """The census sieve, on a row already fetched (the stored README text has the final say)."""
+    if row.get("is_fork"):
+        return "fork"
+    if row.get("archived"):
+        return "archived"
+    if row.get("size_kb") == 0:
+        return "empty (size 0)"
+    if not (row.get("readme") or "").strip() and not readme_under_other_name(row.get("file_tree")):
+        return "no README text"
+    kind = mc.kind_text_free(row.get("full_name"), row.get("description"), row.get("topics"), row.get("size_kb"))
+    return f"kind rule: {kind}" if kind else None
+
+
+def sieve_sampler(since_sql: str | None = None) -> dict:
+    """Run the census sieve on sampler rows (all of them, or those fetched since since_sql).
+
+    A row that fails is kept, so the sampler does not fetch it again, but marked NOTHING_TO_READ by "sieve",
+    which keeps it out of every judge queue and off the site. The old verdict fields go to sieved.jsonl first.
+    """
+    where = f"source = 'sampler' and status != 'NOTHING_TO_READ' and {SIEVE_MAY_REPLACE}"
+    params: tuple = ()
+    if since_sql:
+        where += " and fetched_at >= ?"
+        params = (since_sql,)
+    cols = ("id", "full_name", "is_fork", "archived", "size_kb", "readme", "file_tree", "description", "topics",
+            "status", "classified_by", "reason", "summary")
+    rows = [dict(zip(cols, r)) for r in db_query(f"select {', '.join(cols)} from repos where {where}", params)]
+    return mark_sieved([(r, rule) for r in rows if (rule := stored_sieve_hit(r))])
+
+
+def mark_sieved(hits: list[tuple[dict, str]]) -> dict:
+    """Mark rows NOTHING_TO_READ by "sieve" (each row dict needs id, full_name, status, classified_by,
+    reason, summary), after writing their old verdict fields to sieved.jsonl."""
+    counts: dict[str, int] = {}
+    if not hits:
+        return counts
+    mc.append_jsonl(OUT / "sieved.jsonl", [{"id": r["id"], "repo": r["full_name"], "rule": rule,
+                                            "utc": stamp(), "before": {k: r[k] for k in
+                                            ("status", "classified_by", "reason", "summary")}} for r, rule in hits])
+    now = now_utc().strftime("%Y-%m-%d %H:%M:%S.%f")
+    for attempt in range(10):
+        try:
+            con = sqlite3.connect(DB_PATH.as_posix(), timeout=60)
+            try:
+                with con:
+                    for r, rule in hits:
+                        con.execute(f"update repos set status = 'NOTHING_TO_READ', classified_by = ?, reason = ?, "
+                                    f"summary = null, category = null, audience = null, confidence = null, "
+                                    f"analyzed_at = ?, last_error = null where id = ? and {SIEVE_MAY_REPLACE} "
+                                    f"and status = ?", (SIEVE_JUDGE, f"sieve: {rule}", now, r["id"], r["status"]))
+            finally:
+                con.close()
+            break
+        except sqlite3.OperationalError:
+            time.sleep(3 * (attempt + 1))
+    else:
+        raise RuntimeError("database stayed locked")
+    for _, rule in hits:
+        key = rule.split(":")[0]
+        counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
 def sampler_hour(per_cell: int, hour: int, log_fh) -> int:
     started = now_utc()
     started_sql = started.strftime("%Y-%m-%d %H:%M:%S")
@@ -212,6 +293,9 @@ def sampler_hour(per_cell: int, hour: int, log_fh) -> int:
              "stars": st, "added_utc": stamp()} for n, g, st in rows])
     if proc.returncode != 0:
         log(f"sampler: fetch ended with code {proc.returncode} (see the log above)")
+    sieved = sieve_sampler(started_sql)
+    if sieved:
+        log(f"sampler: sieve marked {sum(sieved.values())} of {len(rows)} as nothing to read: {sieved}")
     return len(rows)
 
 
@@ -305,6 +389,58 @@ def status_cmd(_args) -> int:
     return 0
 
 
+async def readme_backfill() -> dict:
+    """Fetch the README again (with the longer name list) for stored census and sampler rows that have no
+    README text, then sieve out the ones that still have none, as the census sieve now does at intake."""
+    from necromancer.db.models import Repo
+    from necromancer.db.session import get_session
+    from necromancer.github.graphql_client import GraphQLClient
+    from necromancer.github.store import apply_fetched, utcnow
+
+    cols = ("id", "full_name", "status", "classified_by", "reason", "summary", "language")
+    rows = [dict(zip(cols, r)) for r in db_query(
+        f"select {', '.join(cols)} from repos where source in ('census-trial', 'sampler') "
+        f"and status != 'NOTHING_TO_READ' and (readme is null or trim(readme) = '')")]
+    log(f"readme backfill: {len(rows):,} rows with no README text")
+    gql = GraphQLClient(min_interval=0.5)
+    found, still, gone = 0, [], 0
+    try:
+        for i in range(0, len(rows), 10):
+            batch = rows[i:i + 10]
+            targets = [(*r["full_name"].split("/", 1), r["language"]) for r in batch]
+            results = await gql.fetch_many(targets)
+            with get_session() as s:
+                for r, data in zip(batch, results):
+                    if data and (data.get("readme") or "").strip():
+                        repo = s.get(Repo, r["id"])
+                        apply_fetched(repo, data, utcnow())
+                        found += 1
+                    else:
+                        gone += data is None
+                        still.append(r)
+                s.commit()
+            if (i // 10) % 20 == 0:
+                log(f"readme backfill: {i + len(batch):,}/{len(rows):,}, {found:,} READMEs found")
+    finally:
+        await gql.close()
+    may = [r for r in still if r["classified_by"] is None
+           or str(r["classified_by"]).startswith(("local:", "nim:"))]
+    marked = mark_sieved([(r, "no README text") for r in may])
+    return {"rows": len(rows), "readme_found": found, "still_none": len(still), "gone_from_github": gone,
+            "sieved": sum(marked.values()), "kept_other_judge": len(still) - len(may)}
+
+
+def readme_backfill_cmd(_args) -> int:
+    print(json.dumps(asyncio.run(readme_backfill())))
+    return 0
+
+
+def sieve_cmd(_args) -> int:
+    counts = sieve_sampler()
+    print(f"sieve over all sampler rows: {sum(counts.values())} marked nothing to read {counts}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -314,9 +450,15 @@ def main() -> int:
     run.add_argument("--max-pages", type=int, default=60, help="most pages of GitHub's list to read in an hour")
     run.add_argument("--sampler-step", type=int, default=3, help="extra repos per sampler cell each hour")
     sub.add_parser("status", help="what came in, and how much of it has been judged")
+    sub.add_parser("sieve", help="run the census sieve once over every stored sampler row")
+    sub.add_parser("readme-backfill", help="fetch missing READMEs again, sieve the rows that still have none")
     args = ap.parse_args()
     if args.cmd == "run":
         return asyncio.run(run_cmd(args))
+    if args.cmd == "sieve":
+        return sieve_cmd(args)
+    if args.cmd == "readme-backfill":
+        return readme_backfill_cmd(args)
     return status_cmd(args)
 
 

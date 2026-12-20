@@ -384,6 +384,24 @@ def embed_text(row: dict) -> str:
     return compose_embedding_text({**row, "summary": None})
 
 
+WORD_README_CHARS = 8000
+
+
+def word_text(row: dict) -> str:
+    """What the word reader sees: name, description, topics, file names and the README's start, any script.
+
+    The embedding sees only the README's first couple of hundred words, as a gist; Bolt's reasons for hiding
+    turn on plain words ("profile README", "GitHub Classroom", "test repository"), so these are counted too.
+    """
+    readme = (row.get("readme") or "")[:WORD_README_CHARS]
+    tree = " ".join("tree_" + re.sub(r"\W+", "_", t.strip().lower())
+                    for t in (row.get("file_tree") or "").split(",") if t.strip())
+    topics = _json(row.get("topics"))
+    topics = " ".join(str(t) for t in topics) if isinstance(topics, list) else ""
+    return " ".join([re.sub(r"[-_/]", " ", row.get("full_name") or ""), row.get("description") or "", topics,
+                     tree, readme])
+
+
 class Featurizer:
     """Turns rows into the fact matrix. The language vocabulary is fixed at training time."""
 
@@ -453,7 +471,11 @@ def embed_cached(texts: list[str], embedder_factory, cache_path: Path | None = E
         if cache_path is not None:
             cache_path.parent.mkdir(parents=True, exist_ok=True)
             ks = list(cache)
-            np.savez(cache_path, keys=np.array(ks), vecs=np.stack([cache[k] for k in ks]))
+            # Written beside and swapped in, so a run reading the cache never sees half a file.
+            tmp = cache_path.with_name(cache_path.name + f".{time.time_ns()}.tmp")
+            with open(tmp, "wb") as f:
+                np.savez(f, keys=np.array(ks), vecs=np.stack([cache[k] for k in ks]))
+            tmp.replace(cache_path)
     return np.stack([cache[k] for k in keys]) if keys else np.zeros((0, 384), np.float32), seconds, len(todo)
 
 
@@ -481,7 +503,11 @@ class TrialModel:
     variant "stack": facts + out-of-fold LR probabilities from the embedding.
     variant "raw":   facts + the 384 embedding numbers themselves.
     variant "facts": facts only (to see what the text adds).
+    variant "words": "stack" plus out-of-fold word-count (TF-IDF) regressions over word_text(): step 3, 11 Dec
+                     2026, after a test on the fixed exam sorted repos clearly better with them (AUC 0.880 to 0.893).
     """
+
+    WORD_TARGETS = ("show", "status")
 
     TARGETS = ("show", "status", "kind")
 
@@ -492,6 +518,35 @@ class TrialModel:
         self.models: dict = {}
         self.classes: dict = {}
         self.cat_mask: list[bool] = []
+        self.vec = None
+        self.word_lrs: dict = {}
+
+    def _word_block(self, words, ys: dict | None, fit: bool) -> np.ndarray:
+        from sklearn.feature_extraction.text import TfidfVectorizer
+        from sklearn.linear_model import LogisticRegression
+        from sklearn.model_selection import StratifiedKFold, cross_val_predict
+
+        def lr():
+            return LogisticRegression(C=4.0, max_iter=3000)
+
+        if fit:
+            self.vec = TfidfVectorizer(token_pattern=r"(?u)\b\w\w+\b", ngram_range=(1, 2), min_df=3,
+                                       max_features=150000, sublinear_tf=True, dtype=np.float32)
+            T = self.vec.fit_transform(words)
+        else:
+            T = self.vec.transform(words)
+        cols = []
+        for tgt in self.WORD_TARGETS:
+            if fit:
+                mask = self._mask(ys, tgt)
+                cv = StratifiedKFold(5, shuffle=True, random_state=self.seed)
+                self.word_lrs[tgt] = lr().fit(T[mask], ys[tgt][mask])
+                p = self.word_lrs[tgt].predict_proba(T)
+                p[mask] = cross_val_predict(lr(), T[mask], ys[tgt][mask], cv=cv, method="predict_proba")
+            else:
+                p = self.word_lrs[tgt].predict_proba(T)
+            cols.append(p[:, 1:] if p.shape[1] == 2 else p)
+        return np.hstack(cols)
 
     def _lr_block(self, emb: np.ndarray, ys: dict, fit: bool) -> np.ndarray:
         from sklearn.model_selection import StratifiedKFold, cross_val_predict
@@ -516,17 +571,21 @@ class TrialModel:
         m = ys.get(f"{tgt}_mask")
         return np.ones(len(ys[tgt]), dtype=bool) if m is None else m
 
-    def _design(self, X: np.ndarray, emb: np.ndarray, ys: dict | None, fit: bool) -> np.ndarray:
+    def _design(self, X: np.ndarray, emb: np.ndarray, ys: dict | None, fit: bool, words=None) -> np.ndarray:
         if self.variant == "facts":
             return X
         if self.variant == "raw":
             return np.hstack([X, emb])
+        if self.variant == "words":
+            if words is None:
+                raise ValueError("the words variant needs word_text() for every row")
+            return np.hstack([X, self._lr_block(emb, ys, fit), self._word_block(words, ys, fit)])
         return np.hstack([X, self._lr_block(emb, ys, fit)])
 
-    def fit(self, X: np.ndarray, emb: np.ndarray, ys: dict, cat_mask: list[bool]) -> "TrialModel":
+    def fit(self, X: np.ndarray, emb: np.ndarray, ys: dict, cat_mask: list[bool], words=None) -> "TrialModel":
         from sklearn.calibration import CalibratedClassifierCV
 
-        D = self._design(X, emb, ys, fit=True)
+        D = self._design(X, emb, ys, fit=True, words=words)
         extra = D.shape[1] - X.shape[1]
         # a column with no value at all breaks HistGB's binning; it carries nothing anyway
         self.keep = ~np.all(np.isnan(D), axis=0)
@@ -541,8 +600,8 @@ class TrialModel:
             self.classes[tgt] = list(m.classes_)
         return self
 
-    def predict_proba(self, X: np.ndarray, emb: np.ndarray) -> dict[str, np.ndarray]:
-        D = self._design(X, emb, None, fit=False)[:, self.keep]
+    def predict_proba(self, X: np.ndarray, emb: np.ndarray, words=None) -> dict[str, np.ndarray]:
+        D = self._design(X, emb, None, fit=False, words=words)[:, self.keep]
         return {tgt: self.models[tgt].predict_proba(D) for tgt in self.TARGETS}
 
 
@@ -606,6 +665,28 @@ def share_at_leak(p_show: np.ndarray, bolt_show: np.ndarray, max_leak: float) ->
             best_share, best_t = float(s.mean()), float(t)
             break
     return best_share, best_t
+
+
+def share_at_leak_sure(p_show: np.ndarray, bolt_show: np.ndarray, max_leak: float, sure: float) -> tuple[float, float]:
+    """Like share_at_leak, with a safety margin: the loosest line where we are `sure` (e.g. 0.9) that the true
+    share of Bolt's hides slipping through stays at or under max_leak (one-sided Clopper-Pearson bound).
+
+    A set of 3,000 census repos holds only about 260 hides, so a line set where the slips merely look like 5%
+    lands wherever that set's luck puts it: on the fixed exam such lines let 7 to 14% through (11 Dec 2026).
+    """
+    from scipy.stats import beta
+
+    hides = int((~bolt_show).sum())
+    if hides == 0:
+        return float("nan"), float("nan")
+    conf = np.maximum(p_show, 1 - p_show)
+    leak_row = (p_show >= 0.5) & ~bolt_show
+    for t in sorted(set(np.round(conf, 4).tolist()) | {1.0}):
+        s = conf >= t
+        k = int(leak_row[s].sum())
+        if k < hides and beta.ppf(sure, k + 1, hides - k) <= max_leak:
+            return float(s.mean()), float(t)
+    return 0.0, 1.0
 
 
 PUSH_BANDS = [("pushed under 90 days ago", 0, 90), ("90 days to 1 year", 90, 365),
@@ -730,8 +811,10 @@ def top_language(rows: list[dict], k: int = 30) -> list[str]:
 # train
 # ---------------------------------------------------------------------------
 
-def cross_validate(X, emb, ys, cat_mask, variant: str, folds: int = 5, seed: int = 7) -> dict:
+def cross_validate(X, emb, ys, cat_mask, variant: str, folds: int = 5, seed: int = 7, words=None) -> dict:
     from sklearn.model_selection import StratifiedKFold
+
+    words = np.array(words, dtype=object) if words is not None else None
 
     n = len(ys["show"])
     p_show = np.zeros(n)
@@ -740,8 +823,9 @@ def cross_validate(X, emb, ys, cat_mask, variant: str, folds: int = 5, seed: int
     skf = StratifiedKFold(folds, shuffle=True, random_state=seed)
     for i, (tr, te) in enumerate(skf.split(X, ys["status"])):
         t0 = time.perf_counter()
-        m = TrialModel(variant, seed).fit(X[tr], emb[tr], {k: v[tr] for k, v in ys.items()}, cat_mask)
-        pr = m.predict_proba(X[te], emb[te])
+        m = TrialModel(variant, seed).fit(X[tr], emb[tr], {k: v[tr] for k, v in ys.items()}, cat_mask,
+                                          words=None if words is None else words[tr])
+        pr = m.predict_proba(X[te], emb[te], words=None if words is None else words[te])
         p_show[te] = show_prob(m, pr)
         status_pred[te] = np.array(m.classes["status"], dtype=object)[pr["status"].argmax(1)]
         kind_pred[te] = np.array(m.classes["kind"], dtype=object)[pr["kind"].argmax(1)]
@@ -791,12 +875,13 @@ def speed_test(con, rows: list[dict], feat: Featurizer, model: TrialModel, n: in
         t0 = time.perf_counter()
         g.encode(texts)
         out["embed_gpu_rps"] = len(sample) / (time.perf_counter() - t0)
+    W = [word_text(r) for r in sample] if model.variant == "words" else None
     t0 = time.perf_counter()
-    model.predict_proba(X, E)
+    model.predict_proba(X, E, W)
     out["predict_rps"] = len(sample) / (time.perf_counter() - t0)
     t0 = time.perf_counter()
     for i in range(min(100, len(sample))):
-        model.predict_proba(X[i:i + 1], E[i:i + 1])
+        model.predict_proba(X[i:i + 1], E[i:i + 1], None if W is None else W[i:i + 1])
     out["predict_one_rps"] = min(100, len(sample)) / (time.perf_counter() - t0)
     serial = 1.0 / (1 / out["facts_rps"] + 1 / out["text_rps"] + 1 / out["embed_cpu_rps"] + 1 / out["predict_rps"])
     out["end_to_end_cpu_rps"] = serial
@@ -806,11 +891,18 @@ def speed_test(con, rows: list[dict], feat: Featurizer, model: TrialModel, n: in
 def cmd_train(args) -> None:
     import joblib
 
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_dir = Path(args.out_dir) if args.out_dir else OUT_DIR
+    if out_dir.resolve() != OUT_DIR.resolve() and OUT_DIR.resolve() not in out_dir.resolve().parents:
+        raise SystemExit(f"outputs go under {OUT_DIR}")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    model_file = out_dir / MODEL_FILE.name
     t_start = time.perf_counter()
     say("reading Bolt's answers ...")
     labels, ceiling = load_labels(Path(args.answers))
     bench = benchmark_names()
+    # The fixed exam: repos no model may train on, so every model can sit the same exam fairly.
+    holdout = {n.lower() for n in read_names(args.holdout)} if args.holdout else set()
+    calibration: dict[str, dict] = {}
     con = connect_ro(Path(args.db))
     for l in labels.values():
         l["source"] = "answers"
@@ -819,16 +911,37 @@ def cmd_train(args) -> None:
         # Bolt's single saved verdicts from the live run. They cover every push age, which the
         # speed test did not (it only had repos pushed in the days before it ran).
         answered = {n.lower() for n in labels}
-        for key, v in bolt_verdicts(con_pre := connect_ro(Path(args.db)), args.judge).items():
-            if key in answered or key in bench:
+        saved = bolt_verdicts(con_pre := connect_ro(Path(args.db)), args.judge)
+        if args.max_db_verdicts is not None:
+            # The earliest N verdicts only: rebuilds what an earlier, smaller model could have learned from.
+            early = sorted((k for k, v in saved.items() if v["t"] and k not in answered and k not in bench
+                            and k not in holdout), key=lambda k: _as_utc(saved[k]["t"]))
+            saved = {k: saved[k] for k in early[:args.max_db_verdicts]}
+        if args.calibrate_file:
+            # A fixed random set (trial_fixed_exam.py calibration). The newest verdicts stopped being a fair
+            # sample once Bolt judged the classifier's unsure repos first (11 Dec 2026).
+            calibration = {k: saved[k] for k in (n.lower() for n in read_names(args.calibrate_file))
+                           if k in saved and k not in answered and k not in bench and k not in holdout}
+        elif args.calibrate:
+            # The safe line is set on repos the final model never saw: the newest census verdicts. A line set
+            # on cross-validation scores drifted, because the final model, fitted on all the data, scores
+            # differently from the fold models (on the fixed exam it let 5 to 10% of Bolt's hides through).
+            src = {r["k"]: r["source"] for r in query(con_pre, "SELECT lower(full_name) AS k, source FROM repos")}
+            newest = sorted((k for k, v in saved.items() if v["t"] and src.get(k) == "census-trial"
+                             and k not in answered and k not in bench and k not in holdout),
+                            key=lambda k: _as_utc(saved[k]["t"]), reverse=True)
+            calibration = {k: saved[k] for k in newest[:args.calibrate]}
+        for key, v in saved.items():
+            if key in answered or key in bench or key in holdout or key in calibration:
                 continue
             labels[v["name"]] = {"status": v["status"], "kind": None, "show": v["status"] in SHOW, "answers": 1,
                                  "show_votes": 1.0 if v["status"] in SHOW else 0.0, "t": v["t"], "source": "db"}
             info_db["db_verdicts"] += 1
             info_db["db_held"] += v["held"]
         con_pre.close()
-    rows, lbls, info = build_dataset(con, labels, bench)
+    rows, lbls, info = build_dataset(con, labels, bench | holdout | set(calibration))
     info.update(info_db)
+    info["holdout"] = len(holdout)
     say(f"labelled {info['labelled']} ({info['db_verdicts']} from saved database verdicts), benchmark excluded "
         f"{info['excluded_benchmark']}, not in database {info['missing_from_db']}, used {info['used']}")
     ys = targets(lbls)
@@ -841,37 +954,61 @@ def cmd_train(args) -> None:
     say(f"facts: {X.shape[1]} columns for {len(rows)} repos in {facts_s:.1f}s")
     texts = [embed_text(r) for r in rows]
     emb, emb_s, emb_n = embed_cached(texts, lambda: Embedder("cpu"))
+    words = [word_text(r) for r in rows]
     say(f"embeddings: {emb_n} encoded fresh in {emb_s:.1f}s, {len(texts) - emb_n} from cache")
 
     variants = [v.strip() for v in args.variants.split(",") if v.strip()]
     results, cvs = [], {}
     for v in variants:
         say(f"cross validation, variant {v} ...")
-        cvs[v] = cross_validate(X, emb, ys, cat_mask, v, folds=5, seed=args.seed)
+        cvs[v] = cross_validate(X, emb, ys, cat_mask, v, folds=5, seed=args.seed,
+                                words=words if v == "words" else None)
         results.append(summarize_cv(v, cvs[v], ys))
     chosen = args.variant if args.variant in cvs else max(results, key=lambda r: (r["leak5"], r["auc"]))["name"]
     cv = cvs[chosen]
     say(f"chosen variant: {chosen}; fitting on all {len(rows)} repos ...")
-    model = TrialModel(chosen, args.seed).fit(X, emb, ys, cat_mask)
+    model = TrialModel(chosen, args.seed).fit(X, emb, ys, cat_mask, words=words if chosen == "words" else None)
 
     bolt_show = ys["show"].astype(bool)
     table = settle_table(cv["p_show"], bolt_show, cv["status_pred"], ys["status"], cv["kind_pred"], ys["kind"])
     res = next(r for r in results if r["name"] == chosen)
     speed = speed_test(con, rows, feat, model, n=min(1000, len(rows)))
+    cal_info = None
+    if calibration:
+        cal_rows = load_rows(con, [v["name"] for v in calibration.values()])
+        cal = [cal_rows[k] for k in calibration if k in cal_rows]
+        cX = feat.matrix(cal, [_as_utc(calibration[r["full_name"].lower()]["t"]) for r in cal])
+        cE, _, _ = embed_cached([embed_text(r) for r in cal], lambda: Embedder("cpu"))
+        cp = show_prob(model, model.predict_proba(cX, cE, [word_text(r) for r in cal]))
+        cy = np.array([calibration[r["full_name"].lower()]["status"] in SHOW for r in cal])
+        c5, ct5 = (share_at_leak_sure(cp, cy, 0.05, args.line_sure) if args.line_sure
+                   else share_at_leak(cp, cy, 0.05))
+        c98, ct98, _ = share_at_agreement(cp, cy, 0.98)
+        c99, ct99, _ = share_at_agreement(cp, cy, 0.99)
+        cal_info = {"repos": len(cal), "hides": int((~cy).sum()), "share_leak5": c5, "t_leak5": ct5,
+                    "line_sure": args.line_sure or None,
+                    "t98": ct98, "t99": ct99, "cv_t_leak5": res["t_leak5"]}
+        say(f"safe line set on the {len(cal)} calibration repos ({cal_info['hides']} hides"
+            f"{f', {args.line_sure:.0%} sure of at most 5%' if args.line_sure else ''}): "
+            f"{ct5:.4f} (cross validation said {res['t_leak5']:.4f}); decides {c5:.1%} of them")
 
     bundle = {
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "variant": chosen, "seed": args.seed, "model": model, "languages": feat.languages,
         "fact_names": feat.names, "train_repos": sorted(r["full_name"].lower() for r in rows),
-        "benchmark": sorted(bench), "t98": res["t98"], "t99": res["t99"], "t_leak5": res["t_leak5"],
+        "benchmark": sorted(bench),
+        "t98": cal_info["t98"] if cal_info else res["t98"], "t99": cal_info["t99"] if cal_info else res["t99"],
+        "t_leak5": cal_info["t_leak5"] if cal_info else res["t_leak5"],
+        "calibration": sorted(calibration), "calibration_info": cal_info,
         "cv_summary": results, "with_db_verdicts": bool(args.with_db_verdicts),
+        "holdout": sorted(holdout), "max_db_verdicts": args.max_db_verdicts,
         "embed_model": EMBED_MODEL, "target_model": BOLT,
     }
     # Write beside the old model and swap, so a shutdown in the middle leaves the old model whole.
-    tmp = MODEL_FILE.with_name(MODEL_FILE.name + ".tmp")
+    tmp = model_file.with_name(model_file.name + ".tmp")
     joblib.dump(bundle, tmp, compress=3)
-    tmp.replace(MODEL_FILE)
-    oof =OUT_DIR / "cv_predictions.jsonl"
+    tmp.replace(model_file)
+    oof = out_dir / "cv_predictions.jsonl"
     with open(oof, "w", encoding="utf-8") as f:
         for r, l, p, sp, kp in zip(rows, lbls, cv["p_show"], cv["status_pred"], cv["kind_pred"]):
             f.write(json.dumps({"repo": r["full_name"], "p_show": round(float(p), 5), "status_pred": sp,
@@ -881,9 +1018,9 @@ def cmd_train(args) -> None:
     days = X[:, feat.names.index("days_push")]
     report = render_train_report(info, ceiling, ys, results, chosen, table, res, speed, cv, lbls, feat, model,
                                  time.perf_counter() - t_start, days)
-    (OUT_DIR / "report.txt").write_text(report, encoding="utf-8")
+    (out_dir / "report.txt").write_text(report, encoding="utf-8")
     say(report)
-    say(f"\nsaved {MODEL_FILE}\nsaved {OUT_DIR / 'report.txt'}\nsaved {oof}")
+    say(f"\nsaved {model_file}\nsaved {out_dir / 'report.txt'}\nsaved {oof}")
 
 
 def _hide_breakdown(cv, ys, t: float) -> str:
@@ -1084,7 +1221,7 @@ def predict_rows(bundle: dict, rows: list[dict]) -> list[dict]:
     now = datetime.now(timezone.utc)
     X = feat.matrix(rows, [now] * len(rows))
     E, _, _ = embed_cached([embed_text(r) for r in rows], lambda: Embedder("cpu"))
-    pr = model.predict_proba(X, E)
+    pr = model.predict_proba(X, E, [word_text(r) for r in rows] if model.variant == "words" else None)
     p = show_prob(model, pr)
     days = X[:, feat.names.index("days_push")]
     t_leak = bundle.get("t_leak5", 1.0)
@@ -1169,10 +1306,12 @@ def cmd_test(args) -> None:
         # Replays an earlier round's exam: only verdicts Bolt had given by then.
         cut = _as_utc(args.judged_before)
         verdicts = {k: v for k, v in verdicts.items() if v["t"] and _as_utc(v["t"]) < cut}
-    trained = set(bundle["train_repos"])
+    # The calibration repos set the model's safe line, so they are not a fair exam either.
+    trained = set(bundle["train_repos"]) | set(bundle.get("calibration", []))
     for other in args.also_skip:
         # Lets an older model sit the same exam as a newer one: leave out what either was trained on.
-        trained |= set(load_bundle(other)["train_repos"])
+        o = load_bundle(other)
+        trained |= set(o["train_repos"]) | set(o.get("calibration", []))
     if args.repos:
         names = read_names(args.repos)
     elif args.new:
@@ -1288,7 +1427,15 @@ def cmd_selftest(args) -> None:
     pr = m.predict_proba(X, emb)
     acc = ((show_prob(m, pr) >= 0.5) == show.astype(bool)).mean()
     assert acc > 0.9, acc
-    say(f"selftest passed (synthetic accuracy {acc:.3f})")
+    # the words variant: a hidden repo's README says so in plain words, which only the word reader can see
+    words = [("profile readme about me" if not s else "a small tool you can install") + f" w{i % 7}"
+             for i, s in enumerate(show)]
+    wm = TrialModel("words").fit(X, emb, {"show": show, "status": status, "kind": kind, "kind_mask": kind != NO_KIND},
+                                 feat.categorical_mask(), words=words)
+    wacc = ((show_prob(wm, wm.predict_proba(X, emb, words)) >= 0.5) == show.astype(bool)).mean()
+    assert wacc > 0.9, wacc
+    assert word_text({"full_name": "me/me", "readme": "Hi, I am me", "file_tree": "src/, README.md"}).startswith("me me")
+    say(f"selftest passed (synthetic accuracy {acc:.3f}, with words {wacc:.3f})")
 
 
 # ---------------------------------------------------------------------------
@@ -1310,6 +1457,18 @@ def main(argv=None) -> None:
                     help="also train on Bolt's single verdicts saved in the database (covers stale repos)")
     tr.add_argument("--judge", default="bolt", help="substring of classified_by that marks the judge")
     tr.add_argument("--seed", type=int, default=7)
+    tr.add_argument("--holdout", default="", metavar="FILE",
+                    help="repos never to train on (one full_name per line): the fixed exam")
+    tr.add_argument("--max-db-verdicts", type=int, default=None, metavar="N",
+                    help="train on only the earliest N saved database verdicts (with --with-db-verdicts)")
+    tr.add_argument("--calibrate-file", default="", metavar="FILE",
+                    help="set the safe lines on these repos (one owner/name a line), kept out of training")
+    tr.add_argument("--line-sure", type=float, default=0.0, metavar="P",
+                    help="with --calibrate(-file): put the 5%% leak line where we are P sure (e.g. 0.9) it holds")
+    tr.add_argument("--calibrate", type=int, default=0, metavar="N",
+                    help="set the safe lines on the N newest census verdicts, kept out of training")
+    tr.add_argument("--out-dir", default="", metavar="DIR",
+                    help="write the model and reports here instead of data/trial/classifier (must be under it)")
     pp = sub.add_parser("predict", help="predict repos listed in a file (one full_name per line)")
     pp.add_argument("--repos", required=True)
     pp.add_argument("--out", default="")

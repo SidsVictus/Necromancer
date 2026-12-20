@@ -2,6 +2,8 @@
 
 Every 30 minutes it runs `necromancer export site` (data/repos.js, data/pool.js, feed.xml, sitemap.xml)
 and, if those files differ from what was last published, publishes FRONTEND to necromancer.surge.sh.
+The first run of each UTC day is `necromancer daily` instead (rescore, picks, export), with only
+DAILY_AHEAD days built ahead, so each new day is picked from the verdicts as they are then.
 Hosted-judge verdicts stay hidden as always (settings.public_hidden_judges, decision on NVIDIA's trial terms).
 
 Started and restarted by the trial keeper (tools/checks/trial_keeper.py). Log: data/trial/publish.log.
@@ -15,7 +17,7 @@ import os
 import subprocess
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,6 +29,7 @@ NECRO = r"D:\Python Files\Scripts\necromancer.exe"
 NPX = r"D:\Launchers\Node JS\npx.cmd"
 DOMAIN = "necromancer.surge.sh"
 EVERY = 30 * 60
+DAILY_AHEAD = 2                     # days picked ahead (settings.feed_schedule_days, overridden here)
 WATCHED = ["FRONTEND/data/repos.js", "FRONTEND/data/pool.js", "FRONTEND/feed.xml", "FRONTEND/sitemap.xml"]
 NO_WINDOW = subprocess.CREATE_NO_WINDOW
 
@@ -45,10 +48,21 @@ def digest() -> str:
     return h.hexdigest()
 
 
-def run(cmd: list[str], timeout: int) -> tuple[int, str]:
+def load_state() -> dict:
+    try:
+        return json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
+    except ValueError:
+        return {}
+
+
+def save_state(**changes) -> None:
+    STATE.write_text(json.dumps(load_state() | changes), encoding="utf-8")
+
+
+def run(cmd: list[str], timeout: int, extra_env: dict | None = None) -> tuple[int, str]:
     """Output goes to a file, not a pipe: npx starts node as a grandchild, and a grandchild holding a pipe
     open made the old pipe version hang for hours after a timeout. On timeout the whole tree is killed."""
-    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", **(extra_env or {}))
     out_path = TRIAL / "publish_cmd.out"
     with open(out_path, "w", encoding="utf-8", errors="replace") as out:
         p = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=out, stderr=subprocess.STDOUT,
@@ -64,12 +78,22 @@ def run(cmd: list[str], timeout: int) -> tuple[int, str]:
 
 
 def once() -> None:
-    code, out = run([NECRO, "export", "site"], 900)
+    today = datetime.now(timezone.utc).date().isoformat()
+    code = None
+    if load_state().get("daily") != today:
+        code, out = run([NECRO, "daily"], 3600, {"FEED_SCHEDULE_DAYS": str(DAILY_AHEAD)})
+        if code == 0:
+            save_state(daily=today)
+            say("daily: " + " ".join(l.strip() for l in out.splitlines() if l.startswith(("Scored", "Picks", "  short")))[:300])
+        else:
+            say(f"daily failed ({code}): {out[-400:]}; exporting instead")
     if code != 0:
-        say(f"export failed ({code}): {out[-400:]}")
-        return
+        code, out = run([NECRO, "export", "site"], 900)
+        if code != 0:
+            say(f"export failed ({code}): {out[-400:]}")
+            return
     now = digest()
-    last = json.loads(STATE.read_text(encoding="utf-8")).get("digest") if STATE.exists() else None
+    last = load_state().get("digest")
     if now == last:
         say("no change since the last publish")
         return
@@ -77,7 +101,7 @@ def once() -> None:
     if code != 0 or "Success" not in out:
         say(f"publish failed ({code}): {out[-400:]}")
         return
-    STATE.write_text(json.dumps({"digest": now, "published": datetime.now().isoformat(timespec="seconds")}), encoding="utf-8")
+    save_state(digest=now, published=datetime.now().isoformat(timespec="seconds"))
     note = next((l for l in (ROOT / "FRONTEND/data/repos.js").read_text(encoding="utf-8").splitlines() if l.startswith('"note"')), "")
     say(f"published to {DOMAIN}. {note[:200]}")
 

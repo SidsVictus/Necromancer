@@ -55,7 +55,11 @@ DEP_FILES_BY_LANG: dict[str, list[str]] = {
 #: same query (object lookups cost no points); the first one found wins.
 README_PATHS: list[str] = [
     "README.md", "readme.md", "Readme.md", "README.markdown", "README.rst", "readme.rst",
-    "README.txt", "readme.txt", "README", "docs/README.md", ".github/README.md", "docs/README.rst",
+    "README.txt", "readme.txt", "README",
+    # Other names seen on real READMEs that the list above missed (census check, 20 Dec 2026)
+    "README.MD", "ReadMe.md", "readme.MD", "README.rdoc", "README.adoc", "README.asciidoc", "README.org",
+    "Readme.txt", "README.TXT", "Readme", "readme", "Readme.markdown", "README.mediawiki",
+    "docs/README.md", ".github/README.md", "docs/README.rst",
 ]
 
 #: How many recent issues to keep (title and state).

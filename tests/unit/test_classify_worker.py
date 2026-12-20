@@ -106,6 +106,18 @@ def test_queue_order_oldest_push_puts_unknown_dates_last(db):
             select_queue(s, ClassifyOptions(order="stars"))
 
 
+def test_queue_takes_named_repos_first_in_file_order(db, tmp_path):
+    for i, name in enumerate(["o/a", "o/b", "o/c", "o/d"], 1):
+        add(db, id=i, full_name=name)
+    add(db, id=5, full_name="o/done", classified_by="local:m", status=RepoStatus.MAINTAINED)
+    first = tmp_path / "first.txt"
+    first.write_text("# unsure first\nO/C\no/done\no/missing\no/a\n", encoding="utf-8")
+    with db() as s:
+        assert select_queue(s, ClassifyOptions(first=str(first))) == [3, 1, 2, 4]
+        assert select_queue(s, ClassifyOptions(first=str(first), limit=3)) == [3, 1, 2]
+        assert select_queue(s, ClassifyOptions(first=str(tmp_path / "gone.txt"))) == [1, 2, 3, 4]
+
+
 # -- writing rows ----------------------------------------------------------------------
 
 async def test_success_writes_every_field(db):

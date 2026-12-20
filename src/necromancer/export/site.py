@@ -75,6 +75,11 @@ def build_feed(session: Session, today: date) -> tuple[dict, set[int], dict[date
     """The feed block, the repo ids it refers to, and the stored picks per day (for RSS)."""
     days = [d for d in picked_days(session) if d >= today - timedelta(days=HISTORY_DAYS)]
     by_day = {d: picks_for(session, d) for d in days}
+    # A pick is stored when its day is built; the verdict behind it can change later (a second judge, a
+    # sieve). Only repos that may still be shown stay in the feed.
+    ids = {r.id for rows in by_day.values() for _, r in rows}
+    ok = set(session.scalars(select(Repo.id).where(Repo.id.in_(ids), *eligible_filter()))) if ids else set()
+    by_day = {d: [(s, r) for s, r in rows if r.id in ok] for d, rows in by_day.items()}
     used: set[int] = set()
     schedule = {}
     for d in days:

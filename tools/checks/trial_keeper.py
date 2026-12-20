@@ -5,10 +5,15 @@ or the laptop was restarted). It never touches a job that is running, and it nev
 that job's stop file exists, so the stop files still work:
 
     data/trial/intake/STOP              intake
-    data/trial/intake/STOP_JUDGING      Bolt judge loop
+    data/trial/intake/STOP_JUDGING      hosted Bolt judge loop (NVIDIA)
+    data/trial/STOP_LOCAL_BOLT          the local Bolt server on this laptop's GPU
+    data/trial/intake/STOP_LOCAL_JUDGING  local Bolt judge loop
     data/trial/classifier/STOP_ROUNDS   classifier rounds
     data/trial/classifier/STOP_ROUNDS_DOC  the Trial Rounds doc watcher
     data/trial/STOP_PUBLISH             the site autopublish (export and publish every 30 minutes)
+    data/trial/STOP_SWITCH              the judge switch (tools/checks/judge_switch.py), which picks NVIDIA or
+                                        local Bolt by speed and sets the three judging stop files above itself
+    data/trial/STOP_STATUS_PAGE         the status page
     data/trial/STOP_KEEPER              this keeper itself (it then starts nothing)
 
 Started at logon by a shortcut in the Windows Startup folder ("Necromancer trial keeper"); delete the
@@ -30,6 +35,12 @@ TRIAL = ROOT / "data" / "trial"
 LOG = TRIAL / "keeper.log"
 OUT = TRIAL / "keeper"
 PY = r"D:\Python Files\python.exe"
+LLM = Path(r"D:\Launchers\OPENCODE\local-llm")
+# Same settings as tools/local/start_bolt.cmd: 4 slots sharing 16,384 tokens, all layers on the GPU, no reasoning.
+BOLT_SERVER = [str(LLM / "llama.cpp-b11459-cuda13.4" / "llama-server.exe"),
+               "-m", str(LLM / "models" / "Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf"), "--alias", "nemotron-bolt",
+               "--host", "127.0.0.1", "--port", "8080", "-c", "16384", "-np", "4", "-ngl", "999",
+               "--jinja", "--reasoning", "off", "--metrics"]
 CHECK_EVERY = 60          # seconds
 BACKOFF = 300             # a job that ended this soon after being started waits this long before the next try
 
@@ -38,11 +49,17 @@ JOBS = [
      "cmd": [PY, "tools/checks/trial_intake.py", "run", "--hours", "24", "--census", "500", "--sampler-step", "3"]},
     {"name": "judge", "match": ("judge_new_loop.ps1",), "stop": TRIAL / "intake" / "STOP_JUDGING",
      "cmd": ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(TRIAL / "judge_new_loop.ps1")]},
+    {"name": "bolt-server", "match": ("llama-server", "nemotron-bolt"), "stop": TRIAL / "STOP_LOCAL_BOLT",
+     "cmd": BOLT_SERVER},
+    {"name": "judge-local", "match": ("judge_local_loop.ps1",), "stop": TRIAL / "intake" / "STOP_LOCAL_JUDGING",
+     "cmd": ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(TRIAL / "judge_local_loop.ps1")]},
+    {"name": "judge-switch", "match": ("judge_switch.py",), "stop": TRIAL / "STOP_SWITCH",
+     "cmd": [PY, "tools/checks/judge_switch.py"]},
     {"name": "rounds", "match": ("trial_rounds.py", " run"), "stop": TRIAL / "classifier" / "STOP_ROUNDS",
      "cmd": [PY, "tools/checks/trial_rounds.py", "run", "--hours", "24", "--gap", "50"]},
     {"name": "rounds-doc", "match": ("trial_rounds_doc.py", "watch"), "stop": TRIAL / "classifier" / "STOP_ROUNDS_DOC",
      "cmd": [PY, "tools/checks/trial_rounds_doc.py", "watch", "--hours", "24"]},
-    {"name": "status-page", "match": ("trial_status_page.py", "--watch"), "stop": None,
+    {"name": "status-page", "match": ("trial_status_page.py", "--watch"), "stop": TRIAL / "STOP_STATUS_PAGE",
      "cmd": [PY, "tools/checks/trial_status_page.py", "--watch", "30", "--hours", "24"]},
     # Not a trial job: keeps the live site in step with the database (export, publish when changed, every 30 min).
     {"name": "site-publish", "match": ("site_autopublish.py",), "stop": TRIAL / "STOP_PUBLISH",

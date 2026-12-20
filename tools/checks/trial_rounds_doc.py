@@ -11,6 +11,11 @@ the round's own model and the previous round's model (trial_classifier.py test -
 --also-skip model_round{k}.joblib --judged-before <round start>). The gap between the two is what
 the extra repos taught it. Replays are kept in data/trial/classifier/compare.jsonl.
 
+A replay counts only with at least MIN_EXAM repos (on a 50-repo exam, 5 repos are 10 points), and the
+replays are averaged weighted by size, never summed. A second, steadier measure is the fixed exam
+(tools/checks/trial_fixed_exam.py): 3,000 census repos no model trains on, graded for every new model,
+plus a learning curve of models trained from scratch on more and more repos.
+
 Testing only: the database is read only, through trial_classifier.py.
 Stop the watcher: create data/trial/classifier/STOP_ROUNDS_DOC.
 """
@@ -26,7 +31,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from trial_rounds import SOURCES, parse  # noqa: E402
+from trial_rounds import SOURCES, fixed_exam_names, parse  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 CLS = ROOT / "data" / "trial" / "classifier"
@@ -34,10 +39,12 @@ INTAKE = ROOT / "data" / "trial" / "intake"
 JUDGE_LOG = ROOT / "data" / "trial" / "judge_new.log"
 ROUNDS = CLS / "rounds.jsonl"
 COMPARE = CLS / "compare.jsonl"
+FIXED = CLS / "fixed_exam.jsonl"
 LOG = CLS / "rounds_doc.log"
 SCRIPT = ROOT / "tools" / "checks" / "trial_classifier.py"
 DOC = ROOT / "docs" / "Trial Rounds.docx"
 SAFE, LOOSE = "5% leak cut", "99% cut"
+MIN_EXAM = 200  # a same-exam replay with fewer repos swings too much to count (rounds now wait for 250)
 TARGET = 97  # plan v4: share of repos the classifier must settle for the census to finish in months
 
 PASS_RE = re.compile(r"^=== pass at (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)")
@@ -94,12 +101,15 @@ def compare_round(rec: dict, want: set[str]) -> list[dict]:
     if not (old_m.exists() and new_m.exists()):
         return []
     added = read_jsonl(INTAKE / "added.jsonl")
+    skip = fixed_exam_names()
     out = []
-    for src, short in SOURCES.items():
+    for src, short in list(SOURCES.items()) + [(None, "mixed")]:
         if short not in want:
             continue
         lst = CLS / f"names_compare_{short}.txt"
-        lst.write_text("\n".join(r["repo"] for r in added if r.get("source") == src) + "\n", encoding="utf-8")
+        lst.write_text("\n".join(r["repo"] for r in added if (src is None and r.get("source") in SOURCES
+                                                              or r.get("source") == src)
+                                 and r["repo"].lower() not in skip) + "\n", encoding="utf-8")
         res: dict = {"round": k, "source": short, "utc": datetime.now(timezone.utc).isoformat(timespec="seconds")}
         for tag, model in (("new", new_m), ("old", old_m)):
             path = CLS / f"compare_round{k}_{short}_{tag}.txt"
@@ -139,7 +149,8 @@ def bolt_passes() -> list[dict]:
         m = PASS_RE.match(line)
         if m:
             cur = {"start": datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S").astimezone(timezone.utc),
-                   "rows": 0, "eligible": 0, "ineligible": 0, "thin": 0, "failed": 0, "statuses": {}}
+                   "rows": 0, "eligible": 0, "ineligible": 0, "thin": 0, "failed": 0, "statuses": {},
+                   "judge": "local" if "local Bolt" in line else "NVIDIA"}
             passes.append(cur)
             expect = False
             continue
@@ -188,6 +199,33 @@ def learning(cmp: dict | None) -> float | None:
     return cut(cmp["new"], SAFE)["share"] - cut(cmp["old"], SAFE)["share"]
 
 
+def exam_size(cmp: dict | None) -> int:
+    return int(((cmp or {}).get("new") or {}).get("compared", 0))
+
+
+def learning_summary(cmps: dict) -> dict | None:
+    """Every replay with at least MIN_EXAM repos, both sources: size-weighted average, ups and downs."""
+    big = [(learning(c), exam_size(c)) for c in cmps.values() if exam_size(c) >= MIN_EXAM]
+    big = [(x, n) for x, n in big if x is not None]
+    if not big:
+        return None
+    return {"n": len(big), "repos": sum(n for _, n in big),
+            "avg": sum(x * n for x, n in big) / sum(n for _, n in big),
+            "up": sum(1 for x, _ in big if x >= 1), "down": sum(1 for x, _ in big if x <= -1),
+            "small": sum(1 for c in cmps.values() if learning(c) is not None and exam_size(c) < MIN_EXAM)}
+
+
+def curve_note(scores: list[dict]) -> str | None:
+    curve = sorted((s for s in scores if s["label"].startswith("curve ")), key=lambda s: s["trained_on"])
+    if len(curve) < 2:
+        return None
+    a, b = curve[0], curve[-1]
+    return (f"Trained from scratch and graded on the same {b['compared']:,} repos, a model that learned from "
+            f"{a['trained_on']:,} repos sorts well enough to decide {a['best_share']:.1f}% alone (at most 5% of "
+            f"Bolt's hides slipping); one that learned from {b['trained_on']:,} repos, {b['best_share']:.1f}%. "
+            f"That gap is what more data alone buys.")
+
+
 def build() -> bool:
     from docx import Document
     from docx.shared import Pt, RGBColor
@@ -220,14 +258,29 @@ def build() -> bool:
             f1 = cut(first["tests"][main_source(first)], SAFE)
             line += f" In round 1 it decided {f1['share']:.1f}%."
         doc.add_paragraph(line)
-        learned = [x for x in (learning(cmps.get((r["round"], main_source(r)))) for r in graded) if x is not None]
-        if learned:
+        ls = learning_summary(cmps)
+        if ls:
             doc.add_paragraph(
-                f"Measured fairly (the old and new model on the same repos), the extra repos have taught it "
-                f"{sum(learned):+.1f} points over {len(learned)} round{'s' if len(learned) != 1 else ''}. "
-                f"Anything beyond that came from the exams getting easier or harder.")
+                f"Measured fairly (the old and new model on the same repos), each retraining has made it decide "
+                f"{ls['avg']:+.1f} points more on average, over the {ls['n']} same-exam replays with at least "
+                f"{MIN_EXAM} repos ({ls['repos']:,} repos in all, averaged by size). {ls['up']} went up by a point "
+                f"or more, {ls['down']} went down. {ls['small']} smaller replays are left out: they swing too much "
+                f"to mean anything.")
         else:
-            doc.add_paragraph("The fair comparison starts at round 2, so there is no learning figure yet.")
+            doc.add_paragraph(f"No same-exam replay has {MIN_EXAM} repos yet, so there is no fair learning figure.")
+        scores = read_jsonl(FIXED)
+        note = curve_note(scores)
+        if note:
+            doc.add_paragraph(note)
+        rnd = [s for s in scores if s["label"].startswith("round ")]
+        if rnd:
+            f0, fl = rnd[0], rnd[-1]
+            line = (f"On the fixed exam ({fl['compared']:,} census repos no model trains on), the newest model "
+                    f"({fl['label']}) decides {fl['decides_alone']:.1f}% alone with {fl['slips']} of "
+                    f"{fl['hides']} hides slipping.")
+            if f0 is not fl:
+                line += f" The first model graded on it ({f0['label']}) decided {f0['decides_alone']:.1f}%."
+            doc.add_paragraph(line)
         doc.add_paragraph(f"For the census plan to finish in months it needs about {TARGET}%. "
                           f"Below that, Bolt still reads most repos.")
     else:
@@ -250,7 +303,13 @@ def build() -> bool:
         "setting was chosen so that at most about 1 in 20 of Bolt's hides slip through; the looser setting "
         "decides more and lets more slip.",
         "Learning (same exam): last round's model and this round's model sit exactly the same exam. The "
-        "difference is what the extra repos taught it, with luck and easier repos taken out.",
+        "difference is what the extra repos taught it, with luck and easier repos taken out. Shown in "
+        f"brackets when the exam had fewer than {MIN_EXAM} repos: then a handful of repos moves it by many "
+        "points, so it is left out of the average.",
+        "Fixed exam: 3,000 random census repos that no model ever trains on. Every new model sits it, so "
+        "unlike the hourly exams it never gets easier or harder. Best possible is how much a model could "
+        "decide if its safe line were set on the exam itself: it shows how well the model sorts repos, "
+        "apart from where training happened to put the line.",
     ):
         doc.add_paragraph(text, style="List Bullet")
 
@@ -274,7 +333,9 @@ def build() -> bool:
         vals = [str(k), day_hm(utc(r["utc"])), f"{knew:,} repos" if knew else "agent's first model",
                 f"{r['tests'][s]['compared']:,} {s}" if s else "none",
                 f"{c['share']:.1f}%" if c else "", f"{c['hides_shown']} of {c['hides']}" if c else "",
-                f"{lo['share']:.1f}%" if lo else "", f"{lrn:+.1f} points" if lrn is not None else ""]
+                f"{lo['share']:.1f}%" if lo else "",
+                "" if lrn is None else f"{lrn:+.1f} points" if exam_size(cmps.get((k, s))) >= MIN_EXAM
+                else f"({lrn:+.1f}, {exam_size(cmps.get((k, s)))} repos)"]
         for cell, v in zip(row, vals):
             cell.text = v
         prev_trained = knew
@@ -283,6 +344,32 @@ def build() -> bool:
             for p in cell.paragraphs:
                 for run in p.runs:
                     run.font.size = Pt(9)
+
+    # The fixed exam
+    scores = read_jsonl(FIXED)
+    if scores:
+        doc.add_heading("The fixed exam", 1)
+        doc.add_paragraph("Every model below sat the same exam: census repos Bolt judged, kept out of all "
+                          "training. Curve models were trained from scratch on the earliest verdicts only, "
+                          "to see whether more data helps; round models are the hourly ones.")
+        head = ["Model", "Learned from", "Exam", "Decides alone (own safe line)", "Slip through",
+                "Best possible (5% slip)"]
+        ft = doc.add_table(rows=1, cols=len(head))
+        ft.style = "Light Grid Accent 1"
+        for cell, h in zip(ft.rows[0].cells, head):
+            cell.text = h
+        curve = sorted((s for s in scores if s["label"].startswith("curve ")), key=lambda s: s["trained_on"])
+        for s in curve + [s for s in scores if not s["label"].startswith("curve ")]:
+            row = ft.add_row().cells
+            for cell, v in zip(row, [s["label"], f"{s['trained_on']:,} repos", f"{s['compared']:,}",
+                                     f"{s['decides_alone']:.1f}%", f"{s['slips']} of {s['hides']}",
+                                     f"{s['best_share']:.1f}%"]):
+                cell.text = v
+        for row in ft.rows:
+            for cell in row.cells:
+                for p in cell.paragraphs:
+                    for run in p.runs:
+                        run.font.size = Pt(9)
 
     # Round by round
     doc.add_heading("Round by round", 1)
@@ -362,6 +449,9 @@ def build() -> bool:
                         words = ("It decides more alone but also lets more hides slip through, so it got bolder "
                                  "rather than simply better." if lrn >= 1 else
                                  words + " It also lets more hides slip through than before.")
+                    if exam_size(cmp) < MIN_EXAM:
+                        words = (f"With only {exam_size(cmp)} repos a few repos move this by many points, so it "
+                                 f"is left out of the average.")
                     doc.add_paragraph(
                         f"Same exam, both models ({cmp['new']['compared']:,} repos): last round's model decides "
                         f"{o['share']:.1f}% alone with {o['hides_shown']} slips; this round's model "
@@ -378,8 +468,9 @@ def build() -> bool:
     for text in (
         "Testing only. Bolt here is NVIDIA's hosted trial, whose answers may not be used in production. "
         "A classifier for real use must be retrained on labels from Bolt run on our own machine.",
-        "Files: rounds in data/trial/classifier/rounds.jsonl, replays in compare.jsonl, full reports in "
-        "test_round*.txt and compare_round*.txt. Built by tools/checks/trial_rounds_doc.py.",
+        "Files: rounds in data/trial/classifier/rounds.jsonl, replays in compare.jsonl, fixed exam scores in "
+        "fixed_exam.jsonl, full reports in test_round*.txt, compare_round*.txt and fixed_exam_reports/. "
+        "Built by tools/checks/trial_rounds_doc.py.",
     ):
         doc.add_paragraph(text, style="List Bullet")
 
@@ -397,7 +488,8 @@ def signature() -> tuple:
     def size(p: Path) -> int:
         return p.stat().st_size if p.exists() else 0
     ps = bolt_passes()
-    return (size(ROUNDS), size(COMPARE), size(INTAKE / "hours.jsonl"), len(ps), sum(p["rows"] for p in ps))
+    return (size(ROUNDS), size(COMPARE), size(FIXED), size(INTAKE / "hours.jsonl"), len(ps),
+            sum(p["rows"] for p in ps))
 
 
 def watch(hours: float) -> int:
