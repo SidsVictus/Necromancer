@@ -465,6 +465,19 @@
     return esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
   }
 
+  /* The description to show under the epitaph, or '' when it only says the epitaph again
+     (the epitaph is often the description cleaned up, so both would read the same). */
+  function descOf(r) {
+    var d = r && r.description ? String(r.description) : '';
+    if (!d || !r.epitaph) return d;
+    var seen = Object.create(null);
+    var mark = function (t) { (String(t || '').toLowerCase().match(/[a-z0-9]+/g) || []).forEach(function (w) { seen[w] = true; }); };
+    mark(r.epitaph);
+    mark(String(r.name || r.full_name || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2'));
+    var fresh = (d.toLowerCase().match(/[a-z0-9]+/g) || []).filter(function (w) { return !seen[w]; });
+    return fresh.length ? d : '';
+  }
+
   /* headstone(repoOrId, opts) -> HTML string of a <button class="headstone">.
      opts: size ('l'), vine (default true), desc (default true), domain (default false),
            reveal (adds .reveal), index (sets --i for stagger), className.
@@ -492,7 +505,7 @@
       (dom ? '<span class="headstone__domain">' + esc(dom.name) + '</span>' : '') +
       '<span class="headstone__name">' + (nm.owner ? '<span class="headstone__owner">' + esc(nm.owner) + '/</span><wbr>' : '') + esc(nm.name) + '</span>' +
       (r.epitaph ? '<span class="headstone__epitaph">' + esc(r.epitaph) + '</span>' : '') +
-      (opts.desc !== false && r.description ? '<span class="headstone__desc">' + prose(r.description) + '</span>' : '') +
+      (opts.desc !== false && descOf(r) ? '<span class="headstone__desc">' + prose(descOf(r)) + '</span>' : '') +
       '<span class="headstone__foot">' + meta(r, { touched: false }) + meta(r, { lang: false, stars: false, born: false }) + '</span>' +
       '</button>';
   }
@@ -806,6 +819,7 @@
   Necro.onScroll = onScroll;
   Necro.esc = esc;
   Necro.prose = prose;
+  Necro.descOf = descOf;
   Necro.hash = hash;
   Necro.rng = rng;
   Necro.clamp = clamp;
@@ -1050,7 +1064,7 @@
       seal(r, { size: 'l' }) +
       '<h3 class="report-fallback__name">' + (nm.owner ? '<span>' + esc(nm.owner) + '/</span>' : '') + esc(nm.name) + '</h3>' +
       (r.epitaph ? '<p class="report-fallback__epitaph">' + esc(r.epitaph) + '</p>' : '') +
-      (r.description ? '<p class="report-fallback__desc">' + esc(r.description) + '</p>' : '') +
+      (descOf(r) ? '<p class="report-fallback__desc">' + esc(descOf(r)) + '</p>' : '') +
       meta(r) +
       '<p class="report-fallback__desc">' + esc(STATES[stateOf(r)].verdict) + '</p>' +
       '<div class="report-fallback__actions">' +

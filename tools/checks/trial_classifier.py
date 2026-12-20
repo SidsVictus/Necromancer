@@ -897,8 +897,12 @@ def cmd_train(args) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     model_file = out_dir / MODEL_FILE.name
     t_start = time.perf_counter()
-    say("reading Bolt's answers ...")
-    labels, ceiling = load_labels(Path(args.answers))
+    if args.answers.lower() == "none":
+        # Train on saved database verdicts only (--with-db-verdicts), for example Gemini's (20 Dec 2026).
+        labels, ceiling = {}, {}
+    else:
+        say("reading Bolt's answers ...")
+        labels, ceiling = load_labels(Path(args.answers))
     bench = benchmark_names()
     # The fixed exam: repos no model may train on, so every model can sit the same exam fairly.
     holdout = {n.lower() for n in read_names(args.holdout)} if args.holdout else set()
@@ -931,10 +935,11 @@ def cmd_train(args) -> None:
                              and k not in answered and k not in bench and k not in holdout),
                             key=lambda k: _as_utc(saved[k]["t"]), reverse=True)
             calibration = {k: saved[k] for k in newest[:args.calibrate]}
+        kinds = gemini_kinds() if "gemini" in args.judge else {}
         for key, v in saved.items():
             if key in answered or key in bench or key in holdout or key in calibration:
                 continue
-            labels[v["name"]] = {"status": v["status"], "kind": None, "show": v["status"] in SHOW, "answers": 1,
+            labels[v["name"]] = {"status": v["status"], "kind": kinds.get(key), "show": v["status"] in SHOW, "answers": 1,
                                  "show_votes": 1.0 if v["status"] in SHOW else 0.0, "t": v["t"], "source": "db"}
             info_db["db_verdicts"] += 1
             info_db["db_held"] += v["held"]
@@ -1018,6 +1023,9 @@ def cmd_train(args) -> None:
     days = X[:, feat.names.index("days_push")]
     report = render_train_report(info, ceiling, ys, results, chosen, table, res, speed, cv, lbls, feat, model,
                                  time.perf_counter() - t_start, days)
+    if "gemini" in args.judge:
+        # The report was written for Bolt's labels; name the judge the labels really came from.
+        report = report.replace(f"{BOLT} (Bolt)", "gemini-decision-2 (Gemini Decision 2)").replace("Bolt", "Gemini")
     (out_dir / "report.txt").write_text(report, encoding="utf-8")
     say(report)
     say(f"\nsaved {model_file}\nsaved {out_dir / 'report.txt'}\nsaved {oof}")
@@ -1078,11 +1086,14 @@ def render_train_report(info, ceiling, ys, results, chosen, table, res, speed, c
     w("  Every agreement number below must be read against that; the hide rows are the real test.")
     w("")
     w("THE CEILING")
-    w(f"  Bolt against itself ({ceiling['answers']} usable answers on {ceiling['repos']} repos):")
-    w(f"    same show/hide on every answer for {pct(ceiling['unanimous_side'], 1)} of repos;")
-    w(f"    one answer matches the repo's own majority on show/hide {pct(ceiling['answer_side_match'], 2)}, "
-      f"on status {pct(ceiling['answer_status_match'], 1)}, on kind {pct(ceiling['answer_kind_match'], 1)}.")
-    w("  A copy of Bolt cannot be expected to agree with Bolt more than Bolt agrees with itself.")
+    if not ceiling:
+        w("  Not measured: trained on single saved verdicts, one answer per repo.")
+    else:
+      w(f"  Bolt against itself ({ceiling['answers']} usable answers on {ceiling['repos']} repos):")
+      w(f"    same show/hide on every answer for {pct(ceiling['unanimous_side'], 1)} of repos;")
+      w(f"    one answer matches the repo's own majority on show/hide {pct(ceiling['answer_side_match'], 2)}, "
+        f"on status {pct(ceiling['answer_status_match'], 1)}, on kind {pct(ceiling['answer_kind_match'], 1)}.")
+      w("  A copy of Bolt cannot be expected to agree with Bolt more than Bolt agrees with itself.")
     w("")
     w("MODEL")
     w("  Facts: the evidence the Archivist prompt shows, as numbers (stars, forks, size, days since push, creation")
@@ -1271,6 +1282,23 @@ def cmd_predict(args) -> None:
 _HELD = re.compile(r"held for a person: the model says (MAINTAINED|COMPLETE)")
 
 
+GEMINI_ANSWERS = ROOT / "data" / "trial" / "gemini_judge" / "answers.jsonl"
+
+
+def gemini_kinds(path: Path = GEMINI_ANSWERS) -> dict[str, str]:
+    """{lower-case name: most likely kind} from Gemini Decision 2's saved answers (latest answer wins)."""
+    out = {}
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            kp = r.get("kind_p") or {}
+            if r.get("repo") and kp:
+                out[r["repo"].lower()] = max(kp, key=kp.get)
+    return out
+
+
 def bolt_verdicts(con, judge: str) -> dict[str, dict]:
     """Bolt's saved verdict per repo (lower-case name): judged rows, plus rows held for a person.
 
@@ -1449,7 +1477,7 @@ def main(argv=None) -> None:
     ap.add_argument("--db", default=str(DB_PATH), help="SQLite file, opened read only")
     sub = ap.add_subparsers(dest="cmd", required=True)
     tr = sub.add_parser("train", help="fit on Bolt's labels, cross validate, save the model and report.txt")
-    tr.add_argument("--answers", default=str(ANSWERS))
+    tr.add_argument("--answers", default=str(ANSWERS), help='"none" to train on database verdicts only')
     tr.add_argument("--variants", default="stack,facts",
                     help="variants to cross validate (raw is also available; it is slow and was not better)")
     tr.add_argument("--variant", default="", help="force the saved variant (default: most settled at the 5%% leak cut)")

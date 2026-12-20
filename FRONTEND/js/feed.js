@@ -336,10 +336,6 @@
   firstRender();
   updateFades();
 
-  /* The sample note under the plot: the data file can say something truer. */
-  var noteEl = section.querySelector('.feed__note');
-  if (noteEl && typeof data.note === 'string' && data.note.trim()) noteEl.textContent = data.note.trim();
-
   /* A pick that only the pool knows about appears once the pool is in. */
   if (todayIds().length < MAX) N.pool.ready(function (list) { if (list) refresh(); });
 

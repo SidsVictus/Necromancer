@@ -290,7 +290,7 @@
       v.forEach(function (x) { if (x && isNum(x.count)) { if (x.eligible === true) yes += x.count; else if (x.eligible === false) no += x.count; } });
       stat.push(['checked', N.fmt.num(L.judged), v.length ? 'good ' + N.fmt.num(yes) + ' · rejected ' + N.fmt.num(no) : '']);
     }
-    if (isNum(L.awaiting)) stat.push(['waiting', N.fmt.num(L.awaiting), 'not read yet']);
+    if (isNum(L.awaiting)) stat.push(['waiting', N.fmt.num(L.awaiting), '']);
     if (isNum(L.languages)) {
       var names = (L.byLanguage || []).map(function (x) { return x && x.name; }).filter(Boolean);
       stat.push(['languages', N.fmt.num(L.languages), names.join(' ')]);
@@ -464,7 +464,7 @@
       var counters = [];
       var notes = {
         judged: isNum(L.judged) && isNum(L.exhumed) && L.exhumed ? fmtPct(pct(L.judged, L.exhumed)) + ' of everything so far' : null,
-        awaiting: isNum(L.awaiting) && isNum(L.exhumed) && L.exhumed ? fmtPct(pct(L.awaiting, L.exhumed)) + ' of everything so far, because reading takes time' : null,
+        awaiting: isNum(L.awaiting) && isNum(L.exhumed) && L.exhumed ? fmtPct(pct(L.awaiting, L.exhumed)) + ' of everything so far' : null,
         languages: languageNote(L.byLanguage)
       };
       slice(figs.querySelectorAll('[data-figure]')).forEach(function (cell) {

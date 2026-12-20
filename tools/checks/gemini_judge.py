@@ -252,9 +252,21 @@ def refused_decision(code: int, message: str) -> Decision:
                     f"held for a person: Gemini Decision 2 would not answer (HTTP {code}: {message[:200]})")
 
 
+#: The sweep (every public repo, oldest first; stored as source "census-trial") finds mostly coursework,
+#: toys and one-off scripts. On the 20 Dec test of 50 sweep repos, 6 of Gemini's 11 shows were those, and
+#: 5 of the 6 had 5 commits or fewer, against 2 of the 5 real projects. So a sweep repo that thin is held
+#: for a person instead of shown. Star-search repos (source "sampler") are not affected.
+SWEEP_SOURCE = "census-trial"
+SWEEP_MIN_COMMITS = 6
+
+
 def rules_flag_for(repo: Repo) -> str | None:
     finding = find_kind_for(repo)
-    return f"{finding.label} ({finding.evidence})" if finding else None
+    if finding:
+        return f"{finding.label} ({finding.evidence})"
+    if getattr(repo, "source", None) == SWEEP_SOURCE and (repo.total_commits or 0) < SWEEP_MIN_COMMITS:
+        return f"a sweep find with only {repo.total_commits or 0} commits"
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -425,7 +437,15 @@ class Quota:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps({"day": self.day, "requests": self.requests}), encoding="utf-8")
-        os.replace(tmp, self.path)
+        # Windows refuses the swap while another process reads the file (20 Dec: it killed a whole queue).
+        for attempt in range(20):
+            try:
+                os.replace(tmp, self.path)
+                return
+            except PermissionError:
+                if attempt == 19:
+                    raise
+                time.sleep(0.5)
 
 
 def sleep_for(seconds: float, stopped: Callable[[], bool], sleep=time.sleep) -> bool:
@@ -724,6 +744,36 @@ def cmd_restore(args, factory=None, files: Files | None = None) -> int:
     return 0
 
 
+def cmd_sweep_hold(args, factory=None, files: Files | None = None) -> int:
+    """Hold the sweep repos Gemini already showed that the sweep rule (rules_flag_for) would now hold."""
+    files = files or Files()
+    factory = factory or (rw_factory() if args.yes else ro_factory())
+    shown = [s.value for s in ELIGIBLE_STATUSES]
+    now = utcnow()
+    held = 0
+    with factory() as s:
+        rows = s.scalars(select(Repo).where(Repo.classified_by == JUDGE, Repo.status.in_(shown),
+                                            Repo.source == SWEEP_SOURCE)).all()
+        for repo in rows:
+            if find_kind_for(repo) or (repo.total_commits or 0) >= SWEEP_MIN_COMMITS:
+                continue
+            held += 1
+            if not args.yes:
+                continue
+            append_line(files.backup, {"id": repo.id, "repo": repo.full_name, "queue": "sweep-hold",
+                                       "utc": now.isoformat(timespec="seconds"), "before": snapshot(repo)})
+            reason = (f"held for a person: Gemini Decision 2 said shown, but this is a sweep find with only "
+                      f"{repo.total_commits or 0} commits; was {repo.reason}")
+            repo.status = RepoStatus.UNKNOWN.value
+            repo.reason = reason[:2000]
+            repo.analyzed_at = None
+            repo.last_error = reason[:2000]
+        if args.yes:
+            s.commit()
+    print(f"{'held' if args.yes else 'would hold (add --yes)'}: {held:,} sweep repos")
+    return 0
+
+
 def cmd_calibrate(args, factory=None) -> int:
     """The measurements in the header, from the exam's saved answers. No request, nothing written."""
     rows = {}
@@ -792,6 +842,8 @@ def build_parser() -> argparse.ArgumentParser:
     rs = sub.add_parser("restore", help="put back the verdicts from before Gemini")
     rs.add_argument("--queue", choices=QUEUES)
     rs.add_argument("--yes", action="store_true", help="really write (without it, only count)")
+    sh = sub.add_parser("sweep-hold", help="hold sweep repos already shown that have under 6 commits")
+    sh.add_argument("--yes", action="store_true", help="really write (without it, only count)")
     return ap
 
 
@@ -800,7 +852,8 @@ def main(argv=None) -> int:
         if hasattr(stream, "reconfigure"):     # Windows consoles and logs default to cp1252
             stream.reconfigure(encoding="utf-8", errors="replace")
     args = build_parser().parse_args(argv)
-    return {"run": cmd_run, "calibrate": cmd_calibrate, "report": cmd_report, "restore": cmd_restore}[args.cmd](args)
+    return {"run": cmd_run, "calibrate": cmd_calibrate, "report": cmd_report, "restore": cmd_restore,
+            "sweep-hold": cmd_sweep_hold}[args.cmd](args)
 
 
 if __name__ == "__main__":

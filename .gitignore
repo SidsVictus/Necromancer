@@ -47,3 +47,6 @@ Screenshot*.png
 
 # Project documents stay on this machine, never on GitHub (owner, 2026-12-10)
 docs/
+
+# Project documents stay off GitHub
+DOCS. DO NOT COMMIT/

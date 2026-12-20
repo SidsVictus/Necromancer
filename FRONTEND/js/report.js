@@ -226,7 +226,8 @@
       ? '<ul class="exh__tags">' + topics.map(function (t) { return '<li class="exh__tag">' + esc(t) + '</li>'; }).join('') + '</ul>'
       : '<span class="exh__quiet">None given</span>']);
     if (r.stars != null && isFinite(+r.stars)) {
-      rows.push(['Stars', '<span class="exh__stars">' + esc(N.fmt.num(+r.stars)) + '</span><span class="exh__aside">for the record, the ranking ignores it</span>']);
+      rows.push(['Stars', '<span class="exh__stars">It has ' + esc(N.fmt.num(+r.stars)) + (+r.stars === 1 ? ' star' : ' stars') +
+        '. You could be number ' + esc(N.fmt.num(+r.stars + 1)) + '.</span>']);
     }
     return '<dl class="exh__facts">' + rows.map(function (row) {
       return '<div class="exh__fact"><dt>' + row[0] + '</dt><dd>' + row[1] + '</dd></div>';
@@ -252,6 +253,7 @@
     var nm = splitName(r);
     var dom = r.domain ? N.domain(r.domain) : null;
     var seed = N.hash('report-' + (r.id || r.full_name));
+    var desc = N.descOf ? N.descOf(r) : (r.description || '');
 
     body.innerHTML =
       '<article class="exh" data-state="' + st + '">' +
@@ -265,7 +267,7 @@
           '<h3 class="exh__name">' + (nm.owner ? '<span class="exh__owner">' + esc(nm.owner) + '/</span>' : '') +
             '<span class="exh__repo">' + esc(nm.name) + '</span></h3>' +
           (r.epitaph ? '<p class="exh__epitaph">' + esc(r.epitaph) + '</p>' : '') +
-          (r.description ? '<p class="exh__desc">' + (N.prose ? N.prose(r.description) : esc(r.description)) + '</p>' : '') +
+          (desc ? '<p class="exh__desc">' + (N.prose ? N.prose(desc) : esc(desc)) + '</p>' : '') +
         '</header>' +
 
         '<section class="exh__part exh__part--life" aria-labelledby="exh-life">' +
@@ -293,7 +295,6 @@
           (r.url ? '<a class="btn btn--leaf" href="' + esc(r.url) + '" target="_blank" rel="noopener">Open on GitHub<span class="btn__arrow" aria-hidden="true"></span><span class="sr-only"> (opens in a new tab)</span></a>' : '') +
           '<button class="btn" type="button" data-report-close>Close</button>' +
         '</div>' +
-        (r.url && r.stars != null && !isNaN(+r.stars) ? '<p class="exh__nudge">It has ' + esc(N.fmt.num(+r.stars)) + (+r.stars === 1 ? ' star' : ' stars') + '. You could be number ' + esc(N.fmt.num(+r.stars + 1)) + '.</p>' : '') +
       '</article>';
 
     var life = body.querySelector('.life');

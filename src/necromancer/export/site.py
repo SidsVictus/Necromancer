@@ -142,12 +142,6 @@ def build_suggestions(pool: list[dict], want: int = 8) -> list[str]:
     return out
 
 
-def early_note(ledger: dict) -> str:
-    total, awaiting = ledger.get("exhumed", 0), ledger.get("awaiting", 0)
-    return (f"Early data: {total:,} projects dug up so far and {awaiting:,} of them not read yet. "
-            "The picks and the domains will change as the reading goes on.")
-
-
 def build_rss(by_day: dict[date, list], today: date, slugs: dict[int, str]) -> bytes:
     """RSS 2.0 of the daily picks up to today (future days stay unannounced)."""
     site = settings.site_url.rstrip("/") + "/"
@@ -212,7 +206,6 @@ def build_site(session: Session, today: date | None = None) -> dict:
     data = {
         "generated": generated,
         "source": "corpus",
-        "note": early_note(ledger),
         "domains": list_domains(session),
         "repos": [by_id[i] for i in order],
         "feed": feed,

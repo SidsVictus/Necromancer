@@ -307,3 +307,12 @@ def test_a_row_changed_meanwhile_is_not_overwritten(db, tmp_path):
     d = gj.decide(status_p(d=1.0), kind_p(personal=1.0))
     assert gj.write_decision(db, gj.Files(tmp_path), rid, before, d, "site-pool") == "changed"
     assert row(db, rid)["status"] == "COMPLETE"
+
+
+def test_sweep_rule_holds_thin_sweep_finds():
+    from types import SimpleNamespace as NS
+    base = dict(full_name="a/tool", description="A command line tool for converting files between formats",
+                topics=["cli"], readme="x" * 600, size_kb=200)
+    assert "sweep find with only 3 commits" in gj.rules_flag_for(NS(**base, source="census-trial", total_commits=3))
+    assert gj.rules_flag_for(NS(**base, source="census-trial", total_commits=6)) is None
+    assert gj.rules_flag_for(NS(**base, source="sampler", total_commits=1)) is None

@@ -153,8 +153,8 @@ def test_site_data_shape(corpus):
     build_range(corpus, TODAY - date.resolution * 2, 5)
     site = build_site(corpus, TODAY)
     d = site["data"]
-    assert set(d) == {"generated", "source", "note", "domains", "repos", "feed", "suggestions", "ledger"}
-    assert d["source"] == "corpus" and "early" in d["note"].lower()
+    assert set(d) == {"generated", "source", "domains", "repos", "feed", "suggestions", "ledger"}
+    assert d["source"] == "corpus"
     f = d["feed"]
     assert f["date"] == TODAY.isoformat()
     assert f["lead"] and len(f["picks"]) == 5

@@ -8,38 +8,31 @@
     <atom:link href="https://necromancer.surge.sh/feed.xml" rel="self" type="application/rss+xml" />
     <lastBuildDate>Sun, 20 Dec 2026 00:00:00 +0000</lastBuildDate>
     <item>
-      <title>duncaneddy/brahe: Brahe provides a practical and modern library for astrodynamics research and engineering applications.</title>
+      <title>duncaneddy/brahe: Brahe is a satellite dynamics library providing practical tools for research and engineering applications.</title>
       <link>https://github.com/duncaneddy/brahe</link>
       <description>Lead pick for 2026-12-20. Rust · Maintained. Brahe is a modern satellite dynamics library for research and engineering applications. It is designed to be quick-to-deploy, composable, extensible, and easy-to-learn. The north-star of the development is enabling users to solve meaningful problems quickly and correctly.</description>
       <guid isPermaLink="false">necromancer:2026-12-20:duncaneddy-brahe</guid>
       <pubDate>Sun, 20 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>kube-logging/logging-operator: It automates the deployment and configuration of a Kubernetes logging pipeline using Fluent Bit and log forwarders like Fluentd or syslog-ng.</title>
+      <title>kube-logging/logging-operator: Logging Operator automates the deployment and configuration of a Kubernetes logging pipeline using collectors and forwarders.</title>
       <link>https://github.com/kube-logging/logging-operator</link>
       <description>Pick for 2026-12-20. Go · Maintained. The Logging operator is now a CNCF Sandbox project.</description>
       <guid isPermaLink="false">necromancer:2026-12-20:kube-logging-logging-operator</guid>
       <pubDate>Sun, 20 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>stamhoofd/stamhoofd: It provides user-friendly software specifically designed to support associations and non-profits.</title>
+      <title>stamhoofd/stamhoofd: Stamhoofd is user friendly software supporting clubs and non-profits with its monorepo structure.</title>
       <link>https://github.com/stamhoofd/stamhoofd</link>
       <description>Pick for 2026-12-20. TypeScript · Maintained. We use monorepo to make it easier for new contributors to make changes without having to work in different repositories and creating multiple pull requests.</description>
       <guid isPermaLink="false">necromancer:2026-12-20:stamhoofd-stamhoofd</guid>
       <pubDate>Sun, 20 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>yunwei37/dgx-spark-4-ring-no-switch: It provides reproducible benchmarks and serving profiles for large language models running on a specialized, switchless DGX Spark ring setup.</title>
+      <title>yunwei37/dgx-spark-4-ring-no-switch: Dgx-spark-4-ring-no-switch provides reproducible large language model inference on four DGX Spark nodes connected in a direct switchless ring.</title>
       <link>https://github.com/yunwei37/dgx-spark-4-ring-no-switch</link>
       <description>Pick for 2026-12-20. Python · Maintained. Reproducible large-model inference on four NVIDIA DGX Spark systems (GB10, sm_121, 128 GB unified memory each) wired as a direct ConnectX ring with no switch. The repository publishes the serving profiles, ring launchers, pinned ARM64 runtime images, benchmark records and configuration decisions for every layout…</description>
       <guid isPermaLink="false">necromancer:2026-12-20:yunwei37-dgx-spark-4-ring-no-switch</guid>
-      <pubDate>Sun, 20 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>LafayetteCollegeLibraries/spot: It provides a digital repository for Lafayette College's institutional content.</title>
-      <link>https://github.com/LafayetteCollegeLibraries/spot</link>
-      <description>Pick for 2026-12-20. Ruby · Maintained. Spot is the future home of the Lafayette College Digital Repository. It is a [Hyrax]-based Ruby-on-Rails application. For development we us [Docker Compose], so setting up an environment on your local machine should be as simple as:</description>
-      <guid isPermaLink="false">necromancer:2026-12-20:lafayettecollegelibraries-spot</guid>
       <pubDate>Sun, 20 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
