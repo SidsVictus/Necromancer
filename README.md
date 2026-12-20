@@ -1,7 +1,5 @@
 # Necromancer
 
-Good code doesn't die. It gets buried.
-
 Popular projects get shown, and shown projects get more popular. Everything
 else sinks: finished tools, careful libraries, things that do one job well and
 never got a single star. Necromancer digs through GitHub for those, reads each
