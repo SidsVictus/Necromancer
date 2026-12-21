@@ -113,7 +113,7 @@
       <pubDate>Fri, 18 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>YunoHost/yunohost: YunoHost simplifies the administration of a server through its operating system.</title>
+      <title>YunoHost/yunohost: YunoHost provides an operating system that streamlines server management through a centralized web interface and integrated user portal for self hosting applications.</title>
       <link>https://github.com/YunoHost/yunohost</link>
       <description>Pick for 2026-12-18. Python · Maintained. YunoHost is an operating system aiming to simplify as much as possible the administration of a server.</description>
       <guid isPermaLink="false">necromancer:2026-12-18:yunohost-yunohost</guid>
@@ -239,7 +239,7 @@
       <pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>gocardless/gocardless-nodejs: It provides a Node.js client to interact with the GoCardless payment API.</title>
+      <title>gocardless/gocardless-nodejs: GoCardless Node.js client is a library for interacting with the GoCardless API in server-side code.</title>
       <link>https://github.com/gocardless/gocardless-nodejs</link>
       <description>Pick for 2026-12-15. TypeScript · Maintained. A Node.js client for the GoCardless API. For full details of the GoCardless API, see the API docs.</description>
       <guid isPermaLink="false">necromancer:2026-12-15:gocardless-gocardless-nodejs</guid>

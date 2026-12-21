@@ -44,7 +44,7 @@ from necromancer.agents.providers import Env  # noqa: E402
 OUT = ROOT / "data" / "trial" / "card_writer_cloud"
 QUOTA_LOG = OUT / "quota_seen.jsonl"
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-DEFAULT_MODELS = "gemini-3.5-flash-lite,gemini-3.1-flash-lite"
+DEFAULT_MODELS = "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemma-4-31b-it,gemma-4-26b-a4b-it"  # Gemma 4 as overflow; often overloaded
 STOP = OUT / "STOP"
 VARIANT = "cloud1"
 MIN_GAP_S = 4.3  # 15 a minute on the free tier, with a little room; widened automatically on a per-minute 429
@@ -312,8 +312,18 @@ def cmd_run(args) -> int:
                 if last_exc is None:
                     continue  # every model hit its daily limit on this repo; the loop above waits
                 n["failed"] += 1
-                errors += 1
                 print(f"{name}: failed ({last_exc})", flush=True)
+                busy = "overloaded" in str(last_exc) or "timed out" in str(last_exc)
+                if busy:
+                    # Google's side is busy, not this repo's fault: wait and go on (the repo comes back next pass).
+                    errors = 0
+                    print("  Google is busy; waiting 2 minutes", flush=True)
+                    for _ in range(24):
+                        if STOP.exists():
+                            return done("STOP file found; stopping")
+                        time.sleep(5)
+                    continue
+                errors += 1
                 if errors >= 5:
                     return done("5 failures in a row; stopping")
                 continue

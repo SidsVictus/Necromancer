@@ -50,7 +50,7 @@ SHOWN = ("MAINTAINED", "COMPLETE")
 HIDDEN_PREFIXES = ("nim:", "legacy")
 #: Percent of site repos whose sentence Kaggle writes (card_writer_kaggle.py); Google writes the rest
 #: (card_writer_cloud.py). Each repo's lane comes from its name alone, so it never changes and the two never overlap.
-KAGGLE_SHARE = 50
+KAGGLE_SHARE = 80
 
 
 def lane(full_name: str) -> str:

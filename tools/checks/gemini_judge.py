@@ -114,6 +114,12 @@ EXAM_ANSWERS = ROOT / "data" / "trial" / "gemini_exam" / "answers.jsonl"
 URL = "https://generativelanguage.googleapis.com/v1beta/decisions"
 MODEL = "gemini-decision-2"
 JUDGE = "gemini:decision-2"          # classified_by
+LABEL = "Gemini Decision 2"
+#: --model choices. Each model has its own free limits (200 a minute, 50,000 tokens a minute, 10,000 a day),
+#: so each keeps its own day count. Decision 1 matched Decision 2 on 92.6% of show-or-not calls on 244 fresh
+#: repos and agreed with the blind reader on 67 of 80 firm calls (Decision 2: 68 of 85), 21 Dec 2026.
+MODELS = {"gemini-decision-2": ("gemini:decision-2", "Gemini Decision 2", "quota.json"),
+          "gemini-decision-1": ("gemini:decision-1", "Gemini Decision 1", "quota_d1.json")}
 QUESTION_SET = "decisions-v1"        # prompt_version: bump if QUESTIONS or the input change
 TPM_BUDGET = 45_000                  # free tier: 50,000 input tokens a minute
 RPM_BUDGET = 180                     # free tier: 200 requests a minute
@@ -227,13 +233,13 @@ def decide(status_p: dict, kind_p: dict, rules_flag: str | None = None,
              f"{status_p[top]:.2f}")
     if p >= show_at:
         if kind != "project":
-            return Decision("hold", RepoStatus.UNKNOWN, p, p, f"held for a person: Gemini Decision 2 says "
+            return Decision("hold", RepoStatus.UNKNOWN, p, p, f"held for a person: {LABEL} says "
                             f"eligible but reads the kind as {kind}; {facts}")
         if rules_flag:
-            return Decision("hold", RepoStatus.UNKNOWN, p, p, f"held for a person: Gemini Decision 2 says "
+            return Decision("hold", RepoStatus.UNKNOWN, p, p, f"held for a person: {LABEL} says "
                             f"eligible, the automatic check says this looks like {rules_flag}; {facts}")
         status = RepoStatus.MAINTAINED if status_p["MAINTAINED"] > status_p["COMPLETE"] else RepoStatus.COMPLETE
-        return Decision("show", status, p, p, f"Gemini Decision 2: shown, {status.value}; {facts}")
+        return Decision("show", status, p, p, f"{LABEL}: shown, {status.value}; {facts}")
     if p < hide_below:
         if kind in ("script_output", "catalogue"):
             status = RepoStatus.GENERATED
@@ -241,15 +247,15 @@ def decide(status_p: dict, kind_p: dict, rules_flag: str | None = None,
             status = RepoStatus.DEAD
         else:
             status = RepoStatus.ABANDONED if status_p["ABANDONED"] > status_p["DEAD"] else RepoStatus.DEAD
-        return Decision("hide", status, p, 1.0 - p, f"Gemini Decision 2: hidden, {status.value}; {facts}")
+        return Decision("hide", status, p, 1.0 - p, f"{LABEL}: hidden, {status.value}; {facts}")
     return Decision("hold", RepoStatus.UNKNOWN, p, max(p, 1.0 - p),
-                    f"held for a person: Gemini Decision 2 is unsure (P(eligible) between {hide_below:.2f} and "
+                    f"held for a person: {LABEL} is unsure (P(eligible) between {hide_below:.2f} and "
                     f"{show_at:.2f}); {facts}")
 
 
 def refused_decision(code: int, message: str) -> Decision:
     return Decision("hold", RepoStatus.UNKNOWN, 0.0, 0.0,
-                    f"held for a person: Gemini Decision 2 would not answer (HTTP {code}: {message[:200]})")
+                    f"held for a person: {LABEL} would not answer (HTTP {code}: {message[:200]})")
 
 
 #: The sweep (every public repo, oldest first; stored as source "census-trial") finds mostly coursework,
@@ -580,6 +586,11 @@ def cmd_dry_run(args, factory=None, env=None) -> int:
 def cmd_run(args, *, transport: Transport = http_post, factory=None, env=None, files: Files | None = None,
             clock=time.time, sleep=time.sleep) -> int:
     files = files or Files()
+    global MODEL, JUDGE, LABEL
+    if getattr(args, "model", None):
+        MODEL = args.model
+        JUDGE, LABEL, quota_name = MODELS[MODEL]
+        files.quota = files.out / quota_name
     if args.dry_run:
         return cmd_dry_run(args, None, env)
     if files.stop.exists():
@@ -593,7 +604,10 @@ def cmd_run(args, *, transport: Transport = http_post, factory=None, env=None, f
     factory = factory or rw_factory()
     with factory() as s:
         ids = queue_ids(s, args.queue)
-    say(f"queue {args.queue}: {len(ids):,} repos; show at P(eligible) >= {args.show_at}, hide below "
+    if getattr(args, "half", ""):
+        # Two judges on one queue: each takes half the repos by id, so they never ask about the same repo.
+        ids = [i for i in ids if i % 2 == (0 if args.half == "even" else 1)]
+    say(f"{LABEL}, queue {args.queue}{' (' + args.half + ' half)' if getattr(args, 'half', '') else ''}: {len(ids):,} repos; show at P(eligible) >= {args.show_at}, hide below "
         f"{args.hide_below}; daily cap {args.daily_cap:,}")
     quota, pacer = Quota(files.quota, args.daily_cap, clock), Pacer(clock=clock, sleep=sleep)
     archivist = Archivist(provider=None)
@@ -651,7 +665,7 @@ def cmd_run(args, *, transport: Transport = http_post, factory=None, env=None, f
         tokens = int((data.get("usage") or {}).get("total_input_tokens") or pacer.estimate)
         pacer.record(tokens)
         n["asked"] += 1
-        line = {"repo": name, "id": rid, "queue": args.queue, "utc": utcnow().isoformat(timespec="seconds"),
+        line = {"repo": name, "id": rid, "queue": args.queue, "model": MODEL, "utc": utcnow().isoformat(timespec="seconds"),
                 "http": code, "tokens": tokens, "before": [before["status"], before["classified_by"]]}
         decision = None
         if kind == "ok":
@@ -837,6 +851,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--show-at", type=float, default=SHOW_AT)
     r.add_argument("--hide-below", type=float, default=HIDE_BELOW)
     r.add_argument("--dry-run", action="store_true", help="read only: queue sizes and one request, no calls")
+    r.add_argument("--model", choices=sorted(MODELS), default="gemini-decision-2")
+    r.add_argument("--half", choices=["even", "odd"], default="", help="only repos with an even or odd id")
     sub.add_parser("calibrate", help="measure the verdict rules on the exam's saved answers (offline)")
     sub.add_parser("report", help="what the runs so far decided")
     rs = sub.add_parser("restore", help="put back the verdicts from before Gemini")

@@ -16,6 +16,8 @@ that job's stop file exists, so the stop files still work:
     data/trial/STOP_STATUS_PAGE         the status page
     data/trial/card_writer_cloud/STOP   the card writer on Google's servers (tools/checks/card_writer_cloud.py)
     data/trial/gemini_judge/STOP_GEMINI the Gemini recheck of Bolt's verdicts (data/trial/gemini_judge/recheck_bolt.cmd)
+                                        and Gemini Decision 1 on never-judged repos
+    data/trial/classifier/STOP_SETTLE   the classifier settling clear cases among never-judged repos
     data/trial/STOP_KEEPER              this keeper itself (it then starts nothing)
 
 Started at logon by a shortcut in the Windows Startup folder ("Necromancer trial keeper"); delete the
@@ -74,6 +76,15 @@ JOBS = [
     # and the daily count lives in quota.json, so a restart picks up where it stopped without going over the cap.
     {"name": "gemini-recheck", "match": ("recheck_bolt.cmd",), "stop": TRIAL / "gemini_judge" / "STOP_GEMINI",
      "cmd": ["cmd.exe", "/c", str(TRIAL / "gemini_judge" / "recheck_bolt.cmd")]},
+    # Gemini Decision 1 (its own free 10,000 a day) judges never-judged repos with even ids; Decision 2 takes
+    # the odd ids once its recheck is done (last step of recheck_bolt.cmd). Same stop file as the recheck.
+    {"name": "gemini-d1", "match": ("gemini_judge.py", "gemini-decision-1"), "stop": TRIAL / "gemini_judge" / "STOP_GEMINI",
+     "cmd": [PY, "tools/checks/gemini_judge.py", "run", "--queue", "unread", "--model", "gemini-decision-1",
+             "--half", "even"]},
+    # The classifier (trained on Gemini) settles never-judged repos it is at least 90% sure about, plus the free
+    # checks; Gemini reads only the rest. Approved for the site by the owner on 21 Dec.
+    {"name": "classifier-settle", "match": ("classifier_settle.py", " run"), "stop": TRIAL / "classifier" / "STOP_SETTLE",
+     "cmd": [PY, "tools/checks/classifier_settle.py", "run"]},
 ]
 
 
