@@ -6,7 +6,49 @@
     <description>Six well-made GitHub projects a day that nobody is looking at.</description>
     <language>en</language>
     <atom:link href="https://necromancer.surge.sh/feed.xml" rel="self" type="application/rss+xml" />
-    <lastBuildDate>Sun, 20 Dec 2026 00:00:00 +0000</lastBuildDate>
+    <lastBuildDate>Mon, 21 Dec 2026 00:00:00 +0000</lastBuildDate>
+    <item>
+      <title>WWBN/AVideo: AVideo is a self-hosted platform for publishing, managing, and monetizing on demand videos and live broadcasts.</title>
+      <link>https://github.com/WWBN/AVideo</link>
+      <description>Lead pick for 2026-12-21. PHP · Maintained. I thank God for graciously, through His mercy, giving me all the necessary knowledge acquired throughout my life and throughout the development of this project. It is only through His grace and provision that this was possible, and I am truly grateful for His presence every step of the way.</description>
+      <guid isPermaLink="false">necromancer:2026-12-21:wwbn-avideo</guid>
+      <pubDate>Mon, 21 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>microsoft/playwright-vscode: Playwright Test for VS Code integrates Playwright into VS Code for running, debugging, recording, and tuning tests.</title>
+      <link>https://github.com/microsoft/playwright-vscode</link>
+      <description>Pick for 2026-12-21. TypeScript · Maintained. This extension integrates Playwright into your VS Code workflow. Here is what it can do:</description>
+      <guid isPermaLink="false">necromancer:2026-12-21:microsoft-playwright-vscode</guid>
+      <pubDate>Mon, 21 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>rust-lang/libc: Libc provides raw FFI bindings for platform system libraries, including type definitions, constants, and function headers.</title>
+      <link>https://github.com/rust-lang/libc</link>
+      <description>Pick for 2026-12-21. Rust · Maintained. [![GHA Status]][GitHub Actions] [![Latest Version]][crates.io] [![Documentation]][docs.rs] ![License]</description>
+      <guid isPermaLink="false">necromancer:2026-12-21:rust-lang-libc</guid>
+      <pubDate>Mon, 21 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Scalingo/cli: Scalingo CLI is a command line utility for managing applications and containers on the Scalingo PaaS.</title>
+      <link>https://github.com/Scalingo/cli</link>
+      <description>Pick for 2026-12-21. Go · Maintained. This repository contains the command line utility for the public PaaS Scalingo.</description>
+      <guid isPermaLink="false">necromancer:2026-12-21:scalingo-cli</guid>
+      <pubDate>Mon, 21 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>dietah/nut-http: Nut-http provides an HTTP API wrapper to output UPS command data from NUT as structured JSON.</title>
+      <link>https://github.com/dietah/nut-http</link>
+      <description>Pick for 2026-12-21. JavaScript · Complete. A HTTP API that wraps output of the upsc command as a JSON output and serves it on an endpoint. Meant to be used in a Docker environment and dependent on nut-upsd to serve as data input.</description>
+      <guid isPermaLink="false">necromancer:2026-12-21:dietah-nut-http</guid>
+      <pubDate>Mon, 21 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>tinker495/jax-baseline: Jax-Baseline implements reinforcement learning algorithms like DQN and PPO using JAX and Flax/Haiku.</title>
+      <link>https://github.com/tinker495/jax-baseline</link>
+      <description>Pick for 2026-12-21. Python · Maintained. Jax-Baseline is a Reinforcement Learning implementation using JAX and Flax/Haiku libraries, mirroring the functionality of Stable-Baselines.</description>
+      <guid isPermaLink="false">necromancer:2026-12-21:tinker495-jax-baseline</guid>
+      <pubDate>Mon, 21 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
     <item>
       <title>duncaneddy/brahe: Brahe is a satellite dynamics library providing practical tools for research and engineering applications.</title>
       <link>https://github.com/duncaneddy/brahe</link>
@@ -36,14 +78,14 @@
       <pubDate>Sun, 20 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>munich-quantum-toolkit/predictor: It automatically selects a suitable quantum device and compiles circuits specifically for that device.</title>
+      <title>munich-quantum-toolkit/predictor: MQT Predictor automatically selects quantum devices and provides device-specific compilers using reinforcement and supervised machine learning.</title>
       <link>https://github.com/munich-quantum-toolkit/predictor</link>
       <description>Lead pick for 2026-12-18. Python · Maintained. MQT Predictor is a framework that allows one to automatically select a suitable quantum device for a particular application and provides an optimized compiler for the selected device. It is part of the _Munich Quantum Toolkit (MQT)_.</description>
       <guid isPermaLink="false">necromancer:2026-12-18:munich-quantum-toolkit-predictor</guid>
       <pubDate>Fri, 18 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>fastify/fastify-cli: It provides a single command-line interface to manage the lifecycle of Fastify projects.</title>
+      <title>fastify/fastify-cli: Fastify-cli offers a single command interface to start, generate, and manage Fastify applications.</title>
       <link>https://github.com/fastify/fastify-cli</link>
       <description>Pick for 2026-12-18. JavaScript · Maintained. Command line tools for Fastify. Generate, write, and run an application with one single command!</description>
       <guid isPermaLink="false">necromancer:2026-12-18:fastify-fastify-cli</guid>
@@ -134,7 +176,7 @@
       <pubDate>Wed, 16 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>pact-foundation/pact-js: It allows developers to replace brittle end-to-end tests with fast, reliable unit tests using API contracts.</title>
+      <title>pact-foundation/pact-js: Pact JS is a contract testing framework for HTTP APIs and event driven systems to prevent breaking changes.</title>
       <link>https://github.com/pact-foundation/pact-js</link>
       <description>Pick for 2026-12-16. TypeScript · Maintained. Pact is the de-facto API contract testing tool. Replace expensive and brittle end-to-end integration tests with fast, reliable and easy to debug unit tests.</description>
       <guid isPermaLink="false">necromancer:2026-12-16:pact-foundation-pact-js</guid>
@@ -204,7 +246,7 @@
       <pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>Edwardvaneechoud/Flowfile: It allows users to build and run data pipelines visually or programmatically using Polars.</title>
+      <title>Edwardvaneechoud/Flowfile: Flowfile is a visual ETL tool that allows building data pipelines visually or programmatically with a Polars like API.</title>
       <link>https://github.com/Edwardvaneechoud/Flowfile</link>
       <description>Lead pick for 2026-12-14. Python · Maintained. Build pipelines on a visual canvas with a live preview at every node, or write them in Python with a Polars-like API, code and visual are two views of the same graph. Around it: a Delta-backed catalog, a SQL editor, a scheduler, sandboxed Python kernels, and sharing for teams.</description>
       <guid isPermaLink="false">necromancer:2026-12-14:edwardvaneechoud-flowfile</guid>
@@ -218,7 +260,7 @@
       <pubDate>Mon, 14 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>cel-expr/cel-go: It provides a fast, portable, and safe expression evaluation engine based on the Common Expression Language (CEL) for Go.</title>
+      <title>cel-expr/cel-go: Cel-go provides fast, portable, non-Turing complete expression evaluation using a C-like language syntax.</title>
       <link>https://github.com/cel-expr/cel-go</link>
       <description>Pick for 2026-12-14. Go · Maintained. [!WARNING] On June 16, 2026, this repository will move to github.com/cel-expr/cel-go! Please update your links and dependencies. See the pinned issue for details.</description>
       <guid isPermaLink="false">necromancer:2026-12-14:cel-expr-cel-go</guid>
@@ -244,48 +286,6 @@
       <description>Pick for 2026-12-14. JavaScript · Maintained. LoxBerry ist ein Projekt auf Open Source Basis für den Raspberry Pi und das Loxone Smart Home System. LoxBerry ist eine Toolbox, die ein Loxone Smarthome um viele smarte Features erweitert, die der Loxone Miniserver so nicht bietet.</description>
       <guid isPermaLink="false">necromancer:2026-12-14:loxberry-project-loxberry</guid>
       <pubDate>Mon, 14 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>majiayu000/claude-skill-registry-core: It provides a searchable registry and pipeline for discovering and validating Claude AI skills.</title>
-      <link>https://github.com/majiayu000/claude-skill-registry-core</link>
-      <description>Lead pick for 2026-12-13. Python · Maintained. Core repo: logic + index + site. Main repo (merged artifact): Data repo (skills archive): Authority: core workflows are canonical; main is a publish mirror.</description>
-      <guid isPermaLink="false">necromancer:2026-12-13:majiayu000-claude-skill-registry-core</guid>
-      <pubDate>Sun, 13 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>Zleap-AI/SAG: It provides an original retrieval architecture for building searchable and traceable knowledge bases from scattered data.</title>
-      <link>https://github.com/Zleap-AI/SAG</link>
-      <description>Pick for 2026-12-13. Python · Maintained. Promotion: Our latest open-source knowledge base app, SAG-Wiki , is faster and lighter, powered by the all-new SAG2.</description>
-      <guid isPermaLink="false">necromancer:2026-12-13:zleap-ai-sag</guid>
-      <pubDate>Sun, 13 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>TencentBlueKing/bk-bcs: It provides a unified, low-threshold service governance and orchestration solution for complex applications like games on Kubernetes and other IaaS.</title>
-      <link>https://github.com/TencentBlueKing/bk-bcs</link>
-      <description>Pick for 2026-12-13. Go · Maintained. 重要提示: - 本仓库将于2023年2月中旬迁移至 TencentBlueking，若您的代码中进行了包引用，请关注迁移进展并进行相应修正。 - master 分支在开发过程中可能处于 不稳定或者不可用状态 ，请通过releases 而非 master 去获取稳定的二进制文件。</description>
-      <guid isPermaLink="false">necromancer:2026-12-13:tencentblueking-bk-bcs</guid>
-      <pubDate>Sun, 13 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>crate-ci/typos: It is a fast and low false-positive spell checker designed to find and correct spelling mistakes within source code.</title>
-      <link>https://github.com/crate-ci/typos</link>
-      <description>Pick for 2026-12-13. Rust · Maintained. Finds and corrects spelling mistakes among source code: - Fast enough to run on monorepos - Low false positives so you can run on PRs</description>
-      <guid isPermaLink="false">necromancer:2026-12-13:crate-ci-typos</guid>
-      <pubDate>Sun, 13 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>Sage/carbon: It provides a set of reusable UI components built with React for web applications.</title>
-      <link>https://github.com/Sage/carbon</link>
-      <description>Pick for 2026-12-13. TypeScript · Maintained. Carbon is a React component library developed by Sage.</description>
-      <guid isPermaLink="false">necromancer:2026-12-13:sage-carbon</guid>
-      <pubDate>Sun, 13 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>be5invis/vscode-custom-css: It allows users to apply custom CSS and JavaScript to their Visual Studio Code editor.</title>
-      <link>https://github.com/be5invis/vscode-custom-css</link>
-      <description>Pick for 2026-12-13. JavaScript · Maintained. Custom CSS to your Visual Studio Code. Based on robertohuertasm’s vscode-icons.</description>
-      <guid isPermaLink="false">necromancer:2026-12-13:be5invis-vscode-custom-css</guid>
-      <pubDate>Sun, 13 Dec 2026 00:00:00 +0000</pubDate>
     </item>
   </channel>
 </rss>

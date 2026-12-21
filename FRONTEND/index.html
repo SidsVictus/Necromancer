@@ -39,7 +39,6 @@
 
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/loader.css">
-  <script defer src="js/loader.js"></script>
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/descent.css">
   <link rel="stylesheet" href="css/feed.css">
@@ -62,7 +61,43 @@
   <script defer src="js/footer.js"></script>
 </head>
 <body>
-<div class="ldr" id="ldr" role="status" aria-live="polite"><div class="ldr__glow" aria-hidden="true"></div><div class="ldr__stage"><p class="ldr__word"><span class="sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Necromancing...</span><span aria-hidden="true" style="display:contents"><i style="--i:0">N</i><i style="--i:1">e</i><i style="--i:2">c</i><i style="--i:3">r</i><i style="--i:4">o</i><i style="--i:5">m</i><i style="--i:6">a</i><i style="--i:7">n</i><i style="--i:8">c</i><i style="--i:9">i</i><i style="--i:10">n</i><i style="--i:11">g</i><i class="d" style="--i:12">.</i><i class="d" style="--i:12">.</i><i class="d" style="--i:12">.</i></span></p><div class="ldr__soil" aria-hidden="true"></div><svg class="ldr__vine" viewBox="0 0 420 28" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><path pathLength="1" d="M10 6 C70 22 110 -4 170 12 S270 24 330 8 S390 8 410 14"/><path class="lf" style="animation-delay:.9s" d="M120 4 q10 -12 22 -10 q-2 12 -22 10z"/><path class="lf" style="animation-delay:1.3s" d="M250 17 q12 10 24 4 q-8 -10 -24 -4z"/><path class="lf" style="animation-delay:1.7s" d="M340 9 q8 -12 20 -10 q0 12 -20 10z"/></svg></div><noscript><style>.ldr{display:none}</style></noscript></div>
+<div class="ldr" id="ldr" role="status" aria-live="polite"><div class="ldr__stage"><p class="ldr__word">Necromancing<span class="ldr__dot a">.</span><span class="ldr__dot b">.</span><span class="ldr__dot c">.</span></p><svg class="ldr__ground" viewBox="0 0 280 30" aria-hidden="true"><path class="ldr__track" d="M0 18H280"/><path class="ldr__vine" pathLength="1" d="M2 18C24 10 46 24 70 16S118 10 140 17S188 24 210 15S256 11 278 17"/><path class="ldr__lf up" d="M70 16q6-11 17-10q-3 10-17 10z"/><path class="ldr__lf down" d="M140 17q8 9 18 6q-6-9-18-6z"/><path class="ldr__lf up" d="M210 15q5-11 16-11q-2 11-16 11z"/><path class="ldr__lf end" d="M278 17q-9-6-9-15q9 4 9 15zM278 17q8-8 6-17q-8 6-6 17z"/><circle class="ldr__tip" cx="2" cy="18" r="2.2"/></svg></div><noscript><style>.ldr{display:none}</style></noscript></div>
+<script>
+/* Loading screen: the vine follows real loading (parsed, scripts run, everything loaded), trickling between steps. */
+(function () {
+  var el = document.getElementById('ldr'); if (!el) return;
+  var vine = el.querySelector('.ldr__vine'), tip = el.querySelector('.ldr__tip'), lfs = el.querySelectorAll('.ldr__lf');
+  var len = vine.getTotalLength(), rm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var shown = 0, target = 0.12, cap = 0.5, t0 = performance.now(), loaded = false, out = false;
+  function draw() {
+    vine.style.strokeDashoffset = 1 - shown;
+    var pt = vine.getPointAtLength(len * shown); tip.setAttribute('cx', pt.x); tip.setAttribute('cy', pt.y);
+    for (var i = 0; i < lfs.length; i++) if (shown >= (i + 1) / lfs.length - 0.002) lfs[i].classList.add('on');
+  }
+  function finish() {
+    if (out) return; out = true; shown = 1; draw(); el.classList.add('is-done');
+    setTimeout(function () {
+      el.classList.add('is-out');
+      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 600);
+    }, Math.max(rm ? 0 : 280, 1200 - (performance.now() - t0)));
+  }
+  function frame() {
+    if (out) return;
+    if (target < cap) target += (cap - target) * 0.012;
+    shown = rm ? target : shown + (target - shown) * (loaded ? 0.2 : 0.1);
+    if (target - shown < 0.002) shown = target;
+    draw();
+    if (loaded && shown >= 0.998) { finish(); return; }
+    requestAnimationFrame(frame);
+  }
+  function allIn() { loaded = true; cap = target = 1; }
+  document.addEventListener('DOMContentLoaded', function () { cap = Math.max(cap, 0.88); target = Math.max(target, 0.62); });
+  if (document.readyState === 'complete') allIn(); else window.addEventListener('load', allIn);
+  setTimeout(allIn, 4200);
+  setTimeout(finish, 4800);
+  requestAnimationFrame(frame);
+})();
+</script>
   <a class="skip" href="#main">Skip to content</a>
 
   <header class="nav" id="nav">
