@@ -92,9 +92,9 @@
       <pubDate>Fri, 18 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>generalbots/generalbots: It provides a self-hosted, open-source platform for autonomous agents and LLM workflow automation.</title>
+      <title>generalbots/generalbots: General Bots is a multi-agent AI platform for autonomous agents and LLM workflow automation, offering 80 self-hosted applications.</title>
       <link>https://github.com/generalbots/generalbots</link>
-      <description>Pick for 2026-12-18. Rust · Maintained. Multi-agent AI platform for autonomous agents, agentic AI orchestration and LLM workflow automation.</description>
+      <description>Pick for 2026-12-18. Rust · Maintained. Self-hosted, open source, and built in Rust. General Bots gives you 80 sovereign applications, Chat, CRM, Mail, Drive, Calendar, Meetings, Documents and Advanced RAG, that run as one platform on your own infrastructure. Your cloud, your data, your rules.</description>
       <guid isPermaLink="false">necromancer:2026-12-18:generalbots-generalbots</guid>
       <pubDate>Fri, 18 Dec 2026 00:00:00 +0000</pubDate>
     </item>
@@ -134,16 +134,16 @@
       <pubDate>Thu, 17 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>itteco/iframely: It allows users to self-host a service that turns URLs into metadata, previews, and embeds.</title>
+      <title>itteco/iframely: Iframely serves as a self-hosted URL engine, converting links into metadata, previews, and embed HTML using custom and generic parsers.</title>
       <link>https://github.com/itteco/iframely</link>
       <description>Pick for 2026-12-17. JavaScript · Maintained. This is the engine behind the Iframely service. Give it a URL and it returns the metadata: title, description, thumbnails, author, canonical URL. If allowed, and if the provider supports it, you also get embed HTML for videos, posts, maps, slideshows, etc.</description>
       <guid isPermaLink="false">necromancer:2026-12-17:itteco-iframely</guid>
       <pubDate>Thu, 17 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>openshift/cluster-node-tuning-operator: It provides a unified interface to manage node-level kernel tuning for OpenShift clusters.</title>
+      <title>openshift/cluster-node-tuning-operator: Node Tuning Operator manages cluster node-level tuning for OpenShift by orchestrating the tuned daemon.</title>
       <link>https://github.com/openshift/cluster-node-tuning-operator</link>
-      <description>Pick for 2026-12-17. Go · Maintained. The Node Tuning Operator (NTO) manages cluster node-level tuning for OpenShift.</description>
+      <description>Pick for 2026-12-17. Go · Maintained. The majority of high-performance applications require some level of kernel tuning. The Operator provides a unified management interface to users of node-level sysctls and more flexibility to add custom tuning specified by user needs.</description>
       <guid isPermaLink="false">necromancer:2026-12-17:openshift-cluster-node-tuning-operator</guid>
       <pubDate>Thu, 17 Dec 2026 00:00:00 +0000</pubDate>
     </item>
@@ -190,9 +190,9 @@
       <pubDate>Wed, 16 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>adobe/fetch: It provides a lightweight implementation of the Fetch API supporting both HTTP/1.1 and HTTP/2.</title>
+      <title>adobe/fetch: Adobe fetch is a JavaScript library providing a Fetch API implementation that transparently supports HTTP/1 and HTTP/2 with built-in caching.</title>
       <link>https://github.com/adobe/fetch</link>
-      <description>Pick for 2026-12-16. JavaScript · Maintained. @adobe/fetch in general adheres to the Fetch API Specification, implementing a subset of the API. However, there are some notable deviations:</description>
+      <description>Pick for 2026-12-16. JavaScript · Maintained. Light-weight Fetch API implementation transparently supporting both HTTP/1(.1) and HTTP/2</description>
       <guid isPermaLink="false">necromancer:2026-12-16:adobe-fetch</guid>
       <pubDate>Wed, 16 Dec 2026 00:00:00 +0000</pubDate>
     </item>
@@ -204,7 +204,7 @@
       <pubDate>Wed, 16 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>martian56/redcell: It provides an AI platform that autonomously runs penetration tests inside a Kali container and generates reports.</title>
+      <title>martian56/redcell: REDCELL runs multi-agent LLM agents in a Kali container to execute penetration tests, track findings, and generate comprehensive reports.</title>
       <link>https://github.com/martian56/redcell</link>
       <description>Lead pick for 2026-12-15. Python · Maintained. [!WARNING] REDCELL is provided for education, research, and legal, authorized security testing only. Use it only to test systems you own or have explicit written permission to test, and only within an agreed scope.</description>
       <guid isPermaLink="false">necromancer:2026-12-15:martian56-redcell</guid>
@@ -218,7 +218,7 @@
       <pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>jumpserver/luna: It provides a unified browser and desktop workspace for managing various remote assets like SSH, databases, and Kubernetes.</title>
+      <title>jumpserver/luna: Luna is an asset connection workspace available as a browser interface or Electron desktop application for managing remote sessions.</title>
       <link>https://github.com/jumpserver/luna</link>
       <description>Pick for 2026-12-15. TypeScript · Maintained. Luna is the asset connection workspace for JumpServer, available in the browser and as an Electron desktop app. Terminal, file manager, database, remote desktop, and Kubernetes sessions open as tabs in the same workspace.</description>
       <guid isPermaLink="false">necromancer:2026-12-15:jumpserver-luna</guid>
@@ -232,7 +232,7 @@
       <pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>percona/pmm: It provides open-source monitoring and query analytics for various databases like MySQL and PostgreSQL.</title>
+      <title>percona/pmm: Percona Monitoring and Management offers open source monitoring and query analytics for MySQL, PostgreSQL, MongoDB, and Valkey/Redis.</title>
       <link>https://github.com/percona/pmm</link>
       <description>Pick for 2026-12-15. Go · Maintained. Find the slow query, not just the slow server.</description>
       <guid isPermaLink="false">necromancer:2026-12-15:percona-pmm</guid>
@@ -253,7 +253,7 @@
       <pubDate>Mon, 14 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>TaitoUnited/full-stack-template: It provides a standardized template for building and deploying cloud-native microservices across various environments.</title>
+      <title>TaitoUnited/full-stack-template: Full-stack-template provides a template for building cloud native applications and microservices using various deployment methods.</title>
       <link>https://github.com/TaitoUnited/full-stack-template</link>
       <description>Pick for 2026-12-14. TypeScript · Maintained. This page contains a short summary of the project itself, aimed mostly for developers. See Wiki page of the project for more extensive resources, DEVELOPMENT.md for common development conventions, and CONFIGURATION.md for common configuration conventions.</description>
       <guid isPermaLink="false">necromancer:2026-12-14:taitounited-full-stack-template</guid>
@@ -274,7 +274,7 @@
       <pubDate>Mon, 14 Dec 2026 00:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>ai-twinkle/Eval: It offers a fast, parallel framework for evaluating LLMs across various tasks like math and code.</title>
+      <title>ai-twinkle/Eval: Twinkle Eval is a high-performance LLM evaluation framework that uses parallel API calls to support various evaluation methods.</title>
       <link>https://github.com/ai-twinkle/Eval</link>
       <description>Pick for 2026-12-14. Python · Maintained. Twinkle Eval 是一個以並行 API 請求為核心的 LLM 評測框架，支援選擇題、數學推理、指令遵循、函式呼叫、長文本理解、RAG、Text-to-SQL 等多類型評測。透過 OpenAI 相容 API 呼叫已部署的模型端點，單機即可完成完整評測流程。</description>
       <guid isPermaLink="false">necromancer:2026-12-14:ai-twinkle-eval</guid>

@@ -27,6 +27,7 @@ import json
 import sqlite3
 import sys
 import time
+import zlib
 import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
@@ -47,6 +48,14 @@ STOP = OUT / "STOP"
 SHOWN = ("MAINTAINED", "COMPLETE")
 #: Judges whose verdicts never reach the site (settings.public_hidden_judges).
 HIDDEN_PREFIXES = ("nim:", "legacy")
+#: Percent of site repos whose sentence Kaggle writes (card_writer_kaggle.py); Google writes the rest
+#: (card_writer_cloud.py). Each repo's lane comes from its name alone, so it never changes and the two never overlap.
+KAGGLE_SHARE = 50
+
+
+def lane(full_name: str) -> str:
+    """kaggle or google: which hosted writer owns this repo's sentence."""
+    return "kaggle" if zlib.crc32(full_name.lower().encode("utf-8")) % 100 < KAGGLE_SHARE else "google"
 
 
 def utcnow() -> str:

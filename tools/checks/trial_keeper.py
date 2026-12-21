@@ -14,6 +14,8 @@ that job's stop file exists, so the stop files still work:
     data/trial/STOP_SWITCH              the judge switch (tools/checks/judge_switch.py), which picks NVIDIA or
                                         local Bolt by speed and sets the three judging stop files above itself
     data/trial/STOP_STATUS_PAGE         the status page
+    data/trial/card_writer_cloud/STOP   the card writer on Google's servers (tools/checks/card_writer_cloud.py)
+    data/trial/gemini_judge/STOP_GEMINI the Gemini recheck of Bolt's verdicts (data/trial/gemini_judge/recheck_bolt.cmd)
     data/trial/STOP_KEEPER              this keeper itself (it then starts nothing)
 
 Started at logon by a shortcut in the Windows Startup folder ("Necromancer trial keeper"); delete the
@@ -64,6 +66,14 @@ JOBS = [
     # Not a trial job: keeps the live site in step with the database (export, publish when changed, every 30 min).
     {"name": "site-publish", "match": ("site_autopublish.py",), "stop": TRIAL / "STOP_PUBLISH",
      "cmd": [PY, "tools/checks/site_autopublish.py"]},
+    # Card sentences for the site, written by Gemini Flash-Lite on Google's free tier (no GPU here). When nothing
+    # is left it exits, and the next start picks up repos that joined the site since.
+    {"name": "cloud-writer", "match": ("card_writer_cloud.py", " run"), "stop": TRIAL / "card_writer_cloud" / "STOP",
+     "cmd": [PY, "tools/checks/card_writer_cloud.py", "run"]},
+    # Gemini Decision 2 rejudges every Bolt verdict, queue by queue. Each queue only holds repos Bolt still owns,
+    # and the daily count lives in quota.json, so a restart picks up where it stopped without going over the cap.
+    {"name": "gemini-recheck", "match": ("recheck_bolt.cmd",), "stop": TRIAL / "gemini_judge" / "STOP_GEMINI",
+     "cmd": ["cmd.exe", "/c", str(TRIAL / "gemini_judge" / "recheck_bolt.cmd")]},
 ]
 
 
