@@ -137,12 +137,19 @@ def start_servers(exe: Path, libpath: str, model: Path, n_gpu: int) -> list[subp
 
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
-    src = next(Path("/kaggle/input").rglob("rows.jsonl.gz")).parent
+    # Kaggle may unpack the .gz on upload, so take whichever form is there.
+    found_rows = sorted(Path("/kaggle/input").rglob("rows.jsonl*"))
+    if not found_rows:
+        listing = [str(x) for x in Path("/kaggle/input").rglob("*")][:50]
+        raise SystemExit("no rows.jsonl in /kaggle/input; it holds: " + "; ".join(listing))
+    rows_path = found_rows[0]
+    src = rows_path.parent
     sys.path.insert(0, str(src))
     import trial_writer_v3 as writer  # the laptop's pipeline, shipped in the dataset
 
     batch = json.loads((src / "batch.json").read_text(encoding="utf-8"))
-    with gzip.open(src / "rows.jsonl.gz", "rt", encoding="utf-8") as fh:
+    opener = gzip.open if rows_path.suffix == ".gz" else open
+    with opener(rows_path, "rt", encoding="utf-8") as fh:
         rows = [json.loads(line) for line in fh if line.strip()]
     hours = float(batch.get("hours", 8))
     log(f"batch {batch.get('batch_id')}: {len(rows):,} repos, up to {hours} h of writing")
