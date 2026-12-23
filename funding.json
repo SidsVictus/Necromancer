@@ -1,0 +1,97 @@
+{
+  "version": "v1.0.0",
+  "entity": {
+    "type": "individual",
+    "role": "owner",
+    "name": "Siddarth",
+    "email": "sidsvictus@gmail.com",
+    "phone": "",
+    "description": "I'm Siddarth, a Mechanical Engineering student at MVSR Engineering College in Hyderabad, India. Alongside my degree, I started building software projects in my free time, and it quickly became a hobby: when I run into a problem or have an idea, I turn it into working software. Necromancer is the biggest of these so far. I believe now is the right time to start reusing existing software while building new things. Many excellent projects made before the AI era are being buried under a flood of AI-made ones, and good work deserves to be found. I put 45 to 50 hours a week into Necromancer outside my college hours.",
+    "webpageUrl": {
+      "url": "https://github.com/SidsVictus"
+    }
+  },
+  "projects": [
+    {
+      "guid": "necromancer",
+      "name": "Necromancer",
+      "description": "Necromancer finds well made open source projects that nobody noticed and shows them to developers looking for that kind of tool. More than nine in ten public GitHub repos have no stars, and search, trending pages and awesome lists all rank by popularity, so good work in that crowd stays invisible. Necromancer reads repos regardless of stars: free rules first, then a small classifier, then a hosted model for the unsure ones, and it writes a one line description for each good repo. Live at https://necromancer.surge.sh. On 23 Dec 2026: 182,851 repos read, 33,304 judged worth showing, about 3,500 new ones added each day, all on free tiers and one laptop.",
+      "webpageUrl": {
+        "url": "https://github.com/SidsVictus/Necromancer"
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/SidsVictus/Necromancer"
+      },
+      "licenses": [
+        "spdx:AGPL-3.0-only"
+      ],
+      "tags": [
+        "developer-tools",
+        "search",
+        "open-data",
+        "github"
+      ]
+    }
+  ],
+  "funding": {
+    "channels": [
+      {
+        "guid": "bank",
+        "type": "bank",
+        "address": "",
+        "description": "Indian bank account; details shared with the funder on request."
+      }
+    ],
+    "plans": [
+      {
+        "guid": "server",
+        "status": "active",
+        "name": "Always on server for one year",
+        "description": "A small server (about 4 to 8 GB of memory, no GPU) for the collector, the judges and publishing. Today the whole pipeline runs on one laptop and stops whenever it sleeps. Goal, first quarter: everything moved onto the server and running day and night.",
+        "amount": 15000,
+        "currency": "INR",
+        "frequency": "one-time",
+        "channels": [
+          "bank"
+        ]
+      },
+      {
+        "guid": "gpu",
+        "status": "active",
+        "name": "GPU hours",
+        "description": "Paid GPU time on top of free GPUs, to clear backlogs and let a bigger open model write better descriptions. Goal, second quarter: 1,00,000 repos on the site, each with a written description.",
+        "amount": 60000,
+        "currency": "INR",
+        "frequency": "one-time",
+        "channels": [
+          "bank"
+        ]
+      },
+      {
+        "guid": "model-calls",
+        "status": "active",
+        "name": "Model calls beyond free quotas",
+        "description": "The free hosted judges top out at about 20,000 repos a day, while GitHub adds many times that. Goals: every collected repo judged within a day (second quarter), and a public report of what was found, such as how many good repos had zero stars and in which languages (fourth quarter).",
+        "amount": 60000,
+        "currency": "INR",
+        "frequency": "one-time",
+        "channels": [
+          "bank"
+        ]
+      },
+      {
+        "guid": "domain-storage",
+        "status": "active",
+        "name": "Domain, storage and backups",
+        "description": "A proper domain, backups of the database, and hosting for open data. Goals: the verdicts published as an open dataset anyone can download (first quarter) and the meaning based search API hosted for anyone to use (third quarter). One forum update or blog post every quarter.",
+        "amount": 15000,
+        "currency": "INR",
+        "frequency": "one-time",
+        "channels": [
+          "bank"
+        ]
+      }
+    ],
+    "history": []
+  }
+}
