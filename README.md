@@ -6,8 +6,6 @@ never got a single star. Necromancer digs through GitHub for those, reads each
 one, decides whether anyone is home, and puts the keepers where people can
 find them. Stars are printed. They are never used to rank anything.
 
-Live at **https://necromancer.surge.sh**: a static site with six picks a day
-and a search box that runs in your browser.
 
 ## Status, 20 December 2026
 
