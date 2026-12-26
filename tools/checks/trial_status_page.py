@@ -1,4 +1,4 @@
-"""A live status page for the trial run: repo counts, the hourly intake, Bolt's passes, the classifier rounds.
+"""A live status page: repo counts, who judged what today (free checks, classifier, two Gemini judges), card sentences.
 
     python tools/checks/trial_status_page.py            # write data/trial/status.html once
     python tools/checks/trial_status_page.py --watch 30 # rewrite it every 30 seconds
@@ -24,12 +24,11 @@ import re
 import sqlite3
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from trial_rounds_doc import LOOSE, SAFE, bolt_passes  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 TRIAL = ROOT / "data" / "trial"
@@ -161,173 +160,166 @@ def tile(label: str, value: str, sub: str, warn: bool = False) -> str:
             f"<small>{esc(sub)}</small></div>")
 
 
-def switch_tile() -> str:
-    """Who judges now, from tools/checks/judge_switch.py's state."""
-    path = TRIAL / "judge_switch.json"
+def gemini_day_start() -> str:
+    """UTC time the current Gemini day began (midnight Pacific, 13:30 IST), as the database writes times."""
+    from zoneinfo import ZoneInfo
+    pt = datetime.now(ZoneInfo("America/Los_Angeles")).replace(hour=0, minute=0, second=0, microsecond=0)
+    return pt.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def local_day_sql() -> str:
+    # Counted over the same day as Gemini's limits; last_attempt_at also covers repos held for a person.
+    return f"last_attempt_at >= '{gemini_day_start()}'"
+JUDGES = [("Free checks", "kind-rule', 'sieve', 'heuristic"),
+          ("Classifier", "classifier:gemini2"),
+          ("Gemini Decision 1", "gemini:decision-1"),
+          ("Gemini Decision 2", "gemini:decision-2")]
+
+
+def ago(path: Path) -> str:
+    """How long since a log was last written, as a running or stopped tag."""
     if not path.exists():
-        return tile("Who judges", "not set", "the judge switch has not run yet")
-    st = json.loads(path.read_text(encoding="utf-8"))
-    since = local(st.get("since"))
-    if st.get("mode") == "hosted":
-        return tile("Who judges", "NVIDIA", f"since {since}; the GPU is off. Under {BOLT_FLOOR:,} an hour for an "
-                    "hour and the GPU takes over")
-    last = st.get("last_test")
-    tested = f" Last test: {last['rate']:,} an hour." if last else ""
-    nxt = ("NVIDIA is being tested now (20 minutes)" if st.get("probe")
-           else f"NVIDIA rests, tested again at {local(st.get('rest_until'))}")
-    return tile("Who judges", "Local GPU", f"since {since}. {nxt}.{tested}")
+        return tag("stopped")
+    mins = (time.time() - path.stat().st_mtime) / 60
+    return tag("running") if mins < 15 else f'<span class="tag ok">idle {int(mins // 60)} h {int(mins % 60)} m</span>'
+
+
+def quota(name: str) -> int:
+    try:
+        q = json.loads((TRIAL / "gemini_judge" / name).read_text(encoding="utf-8"))
+        from zoneinfo import ZoneInfo  # Gemini's free day runs midnight to midnight Pacific (13:30 IST)
+        return q["requests"] if q.get("day") == datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d") else 0
+    except (OSError, ValueError, KeyError):
+        return 0
+
+
+def one(sql: str) -> int:
+    r = db_query(sql)
+    return (r[0][0] or 0) if r else 0
+
+
+# Every count on the page comes from one grouped pass over the repos table (fast through the index
+# ix_repos_status_page on classified_by, status, last_attempt_at), redone at most every DB_EVERY
+# seconds: each separate count read the whole 1.5 GB table, and sixteen of them took about 5 minutes.
+DB_EVERY = 60
+_COUNTS: dict = {"at": 0.0, "rows": []}
+
+
+def counts() -> list[tuple]:
+    if time.time() - _COUNTS["at"] > DB_EVERY or not _COUNTS["rows"]:
+        rows = db_query(f"select classified_by, status, coalesce(last_attempt_at >= '{gemini_day_start()}', 0), "
+                        "count(*) from repos group by 1, 2, 3")
+        if rows:
+            _COUNTS.update(at=time.time(), rows=rows)
+    return _COUNTS["rows"]
+
+
+def tally(keep) -> int:
+    """Repos whose (classified_by, status, judged since 13:30) pass keep."""
+    return sum(c for by, st, today, c in counts() if keep(by, st, bool(today)))
+
+
+SHOWN = ("MAINTAINED", "COMPLETE")
+
+
+def site_judge(by: str | None) -> bool:
+    return bool(by) and not by.startswith(("nim:", "local:")) and by != "legacy"
 
 
 def glance_section() -> str:
-    """The few numbers that say how the run is going, each with what it means."""
-    hidden = " or ".join(f"classified_by like '{h}%'" for h in HIDDEN)
-    (usable, test_only, waiting, total), = db_query(
-        f"select sum(status != 'UNKNOWN' and classified_by is not null and not ({hidden})), "
-        f"sum(status != 'UNKNOWN' and ({hidden})), "
-        "sum(status = 'UNKNOWN' and coalesce(classify_attempts, 0) = 0), count(*) from repos")
-    judged = db_query("select last_attempt_at, classified_by from repos where status != 'UNKNOWN' and "
-                      "last_attempt_at > datetime('now', '-3 hours') and classified_by not in ('kind-rule', 'heuristic')")
-    bolt = per_hour([utc(t) for t, _ in judged], 1.0)
-    recent = [b for t, b in judged if (datetime.now(timezone.utc) - utc(t)).total_seconds() <= 1800]
-    judge = ("local GPU" if sum(b.startswith("local:") for b in recent) >= len(recent) / 2 else "NVIDIA") if recent else "nobody"
-    added = per_hour([utc(r["added_utc"]) for r in read_jsonl(INTAKE / "added.jsonl")[-20000:] if r.get("added_utc")])
-    rounds = [r for r in read_jsonl(CLASSIFIER / "rounds.jsonl") if r.get("retrained_on")]
-    knows = rounds[-1]["retrained_on"] if rounds else 0
-    day = [r for r in rounds if (utc(rounds[-1]["utc"]) - utc(r["utc"])).total_seconds() <= 24 * 3600] if rounds else []
-    span = (utc(day[-1]["utc"]) - utc(day[0]["utc"])).total_seconds() / 3600 if len(day) > 1 else 0
-    learns = (day[-1]["retrained_on"] - day[0]["retrained_on"]) / span if span else 0
-    fixed = [s for s in read_jsonl(CLASSIFIER / "fixed_exam.jsonl") if s.get("label", "").startswith("round ")]
-    alone = (f"{fixed[-1]['decides_alone']:.1f}%", f"of the 3,000-repo fixed exam, {fixed[-1]['slips']} of "
-             f"{fixed[-1]['hides']} hides slipping ({fixed[-1]['label']})") if fixed else ("not yet", "")
-    if not fixed and rounds:
-        t = next(iter(rounds[-1].get("tests", {}).values()), None)
-        cut = (t or {}).get("cuts", {}).get(SAFE)
-        if cut:
-            alone = (f"{cut['share']:.1f}%", f"of round {rounds[-1]['round']}'s exam ({t['compared']} repos); "
-                     f"{cut['hides_shown']} of {cut['hides']} hides slipped")
-    gap = bolt - added
-    if waiting and gap > 0:
-        backlog = f"clears in about {waiting / gap:.0f} hours at these speeds"
-    elif waiting:
-        backlog = f"growing by about {-gap:,.0f} an hour"
-    else:
-        backlog = "none waiting"
-    tiles = [
-        tile("Verdicts the site can use", n(usable), f"of {n(total)} repos. {n(test_only)} more were judged by "
-             "NVIDIA or before 5 Dec: test only, never shown"),
-        tile("Waiting for Bolt", n(waiting), backlog, warn=bool(waiting) and gap <= 0),
-        tile("Collector", f"{added:,.0f} an hour", "new repos found on GitHub (last 3 hours)"),
-        tile("Bolt", f"{bolt:,.0f} an hour", f"repos judged (last hour), now by {judge}; the floor is "
-             f"{BOLT_FLOOR:,} an hour", warn=bolt < BOLT_FLOOR),
-        tile("Classifier learns", f"{learns:,.0f} an hour", f"new repos trained on (last day); it knows {n(knows)}"),
-        tile("Classifier decides alone", *alone),
-    ]
-    tiles.insert(4, switch_tile())
-    return '<section><h2>At a glance</h2><div class="tiles">' + "".join(tiles) + "</div></section>"
+    total = tally(lambda by, st, today: True)
+    waiting = tally(lambda by, st, today: by is None and st == "UNKNOWN")
+    shown = tally(lambda by, st, today: st in SHOWN and site_judge(by))
+    today = tally(lambda by, st, today: today)
+    hours = read_jsonl(INTAKE / "hours.jsonl")[-3:]
+    added = [h.get("census", {}).get("added", 0) + h.get("sampler_added", 0) for h in hours]
+    rate = f"{sum(added) // len(added):,}" if added else "0"
+    return ('<section><div class="tiles">'
+            + tile("Repos", n(total), "in the database")
+            + tile("Judged", n(total - waiting), "given a verdict")
+            + tile("On the site", n(shown), "judged worth showing")
+            + tile("Waiting", n(waiting), "not judged yet", warn=waiting > 50_000)
+            + tile("Judged since 13:30", n(today), "all judges, the Gemini day")
+            + tile("Collector", rate, "new repos an hour (last 3 hours)")
+            + "</div></section>")
 
 
-def repos_section() -> str:
-    rows = db_query(
-        "select source, case when status = 'UNKNOWN' and coalesce(classify_attempts, 0) = 0 then 'WAITING' "
-        "when status = 'UNKNOWN' then 'NOVERDICT' else status end, count(*) from repos group by 1, 2")
-    counts: dict[tuple, int] = {(src, st): c for src, st, c in rows}
-    sources = [s for s in SOURCES if any(k[0] == s[0] for k in counts)]
-    other = sorted({k[0] for k in counts} - {s[0] for s in SOURCES})
-    sources += [(s, str(s).capitalize()) for s in other]
-    body = []
-    for st, label in VERDICTS:
-        vals = [counts.get((src, st), 0) for src, _ in sources]
-        if sum(vals):
-            body.append([label, *map(n, vals), n(sum(vals))])
-    col_totals = [sum(c for (src, _), c in counts.items() if src == s) for s, _ in sources]
-    total = ["Total", *map(n, col_totals), n(sum(col_totals))]
-    return ("<section><h2>Repos in the database</h2>"
-            + table(["Verdict", *[label for _, label in sources], "Total"], body, total) + "</section>")
-
-
-def last_index(lines: list[str], pred) -> int:
-    return max((i for i, l in enumerate(lines) if pred(l)), default=-1)
-
-
-def intake_section() -> str:
-    hours = read_jsonl(INTAKE / "hours.jsonl")
-    added = read_jsonl(INTAKE / "added.jsonl")
-    # The keeper sends a restarted intake's output to keeper/intake.out, so read whichever log is newer, and
-    # call it stopped only if a stop line comes after the latest start line.
-    logs = [q for q in (INTAKE / "intake.log", TRIAL / "keeper" / "intake.out") if q.exists()]
-    log = tail(max(logs, key=lambda q: q.stat().st_mtime), 200) if logs else []
-    stopped = last_index(log, lambda l: "hours reached" in l or "STOP file" in l or "stopping" in l)         > last_index(log, lambda l: "intake for" in l)
-    per_hour: dict[int, dict] = {}
-    for r in added:
-        h = per_hour.setdefault(r.get("hour", 0), {"census": 0, "sampler": 0})
-        h["census" if r.get("source") == "census-trial" else "sampler"] += 1
-    ends = {h.get("hour"): h.get("end_utc") for h in hours}
-    rows, tc, ts = [], 0, 0
-    for hour in sorted(per_hour):
-        c, s = per_hour[hour]["census"], per_hour[hour]["sampler"]
-        tc, ts = tc + c, ts + s
-        done = local(ends[hour]) if ends.get(hour) else ("stopped" if stopped else "in progress")
-        rows.append([hour, done, n(c), n(s), n(c + s)])
-    return (f'<section><h2>New repos from GitHub {tag("stopped" if stopped else "running")}</h2>'
-            + table(["Hour", "Finished at", "Census", "Sampler", "Total"], rows,
-                    ["Total", "", n(tc), n(ts), n(tc + ts)], scroll="intake") + "</section>")
-
-
-def bolt_section() -> str:
-    passes = bolt_passes()
-    if not passes:
-        return ""
-    lines = tail(JUDGE_LOG, 3000)
-    # A loop that ended (laptop shut down) and was started again by the keeper writes new passes after the end line.
-    ended = last_index(lines, lambda l: l.startswith("=== loop ended")) > last_index(lines, lambda l: l.startswith("=== pass at"))
-    start = max((i for i, l in enumerate(lines) if l.startswith("=== pass at")), default=0)
-    current = lines[start:]
-    finished = any("failed rows keep their old status" in l for l in current)
-    state = "stopped" if ended else ("waiting" if finished else "running")
+def judges_section() -> str:
     rows = []
-    tot = dict(rows=0, eligible=0, ineligible=0, thin=0, failed=0)
-    for i, p in enumerate(passes, 1):
-        last = i == len(passes)
-        if last and not finished and not ended:
-            m = next((PROGRESS_RE.search(l) for l in reversed(current) if PROGRESS_RE.search(l)), None)
-            so_far = f"{int(m.group(1)):,} of {int(m.group(2)):,} so far" if m else "starting"
-            rows.append([i, p["start"].astimezone().strftime("%d %b, %H:%M"), p["judge"], so_far, "", "", "", ""])
-            continue
-        for k in tot:
-            tot[k] += p[k]
-        rows.append([i, p["start"].astimezone().strftime("%d %b, %H:%M"), p["judge"], n(p["rows"]),
-                     n(p["eligible"]), n(p["ineligible"]), n(p["thin"]), n(p["failed"])])
-    return (f'<section><h2>Bolt judging the new repos {tag(state)}</h2>'
-            + table(["Pass", "Started", "Judge", "Repos read", "Shown", "Hidden", "Too little to judge",
-                     "No verdict"], rows, ["Total", "", "", n(tot["rows"]), n(tot["eligible"]),
-                                           n(tot["ineligible"]), n(tot["thin"]), n(tot["failed"])], scroll="bolt")
-            + "</section>")
+    logs = {"Free checks": TRIAL / "keeper" / "classifier-settle.out", "Classifier": TRIAL / "keeper" / "classifier-settle.out",
+            "Gemini Decision 1": TRIAL / "keeper" / "gemini-d1.out", "Gemini Decision 2": TRIAL / "gemini_judge" / "recheck.log"}
+    limits = {"Gemini Decision 1": quota("quota_d1.json"), "Gemini Decision 2": quota("quota.json")}
+    for label, judge in JUDGES:
+        names = set(judge.split("', '"))
+        t = tally(lambda by, st, today: by in names and today)
+        a = tally(lambda by, st, today: by in names)
+        s = tally(lambda by, st, today: by in names and st in SHOWN)
+        cap = f"{limits[label]:,} of 9,500" if label in limits else ""
+        if label in limits and limits[label] >= 9_500:
+            cap = "9,500 of 9,500, waits for 13:30"
+        rows.append(f"<tr><td>{esc(label)}</td><td>{n(t)}</td><td>{n(a)}</td><td>{n(s)}</td><td>{cap}</td>"
+                    f"<td>{ago(logs[label]) if label != 'Free checks' else ''}</td></tr>")
+    bolt = tally(lambda by, st, today: bool(by) and by.startswith(("nim:", "local:")))
+    note = (f'<p class="dim small">Bolt\'s old verdicts still to recheck by Decision 2: {n(bolt)}. '
+            "Gemini limits reset at 13:30.</p>")
+    return ("<section><h2>Judges</h2><table><thead><tr><th>Who</th><th>Since 13:30</th><th>All time</th><th>Shown</th>"
+            "<th>Gemini calls</th><th></th></tr></thead><tbody>" + "".join(rows) + "</tbody></table>"
+            + note + "</section>")
 
 
-def rounds_section() -> str:
-    rounds = read_jsonl(CLASSIFIER / "rounds.jsonl")
-    if not rounds:
+def sentences_section() -> str:
+    done_lines = read_jsonl(TRIAL / "card_writer" / "written.jsonl")
+    day = datetime.now().strftime("%Y-%m-%d")
+    today = [r for r in done_lines if local_day(r.get("utc")) == day]
+    google = sum(1 for r in today if str(r.get("model", "")).startswith("gem"))
+    kaggle = sum(1 for r in today if "kaggle" in str(r.get("model", "")))
+    kdir = TRIAL / "card_writer_kaggle"
+    res = kdir / "reserved.json"
+    if (kdir / "STOP_WATCH").exists():
+        batch = "stopped after a failed batch; see card_writer_kaggle/STOP_WATCH"
+    elif res.exists():
+        try:
+            r = json.loads(res.read_text(encoding="utf-8"))
+            pushed = utc(r.get("pushed")).astimezone()
+            try:
+                state = json.loads((kdir / "quota.json").read_text(encoding="utf-8")).get("state", "")
+            except (OSError, ValueError):
+                state = ""
+            if state == "queued":
+                batch = (f"{len(r.get('names', [])):,} repos sent {pushed:%d %b %H:%M}, "
+                         f"waiting for a free Kaggle GPU; saved by itself when done")
+            else:
+                ends = pushed + timedelta(hours=float(r.get("hours", 8)) + 0.25)
+                batch = (f"writing {len(r.get('names', [])):,} since {pushed:%d %b %H:%M}, "
+                         f"saved by itself about {ends:%H:%M} or later")
+        except ValueError:
+            batch = "batch out"
+    else:
+        batch = "between batches"
+    try:
+        # Kaggle's own quota, saved by the Kaggle job every 10 minutes (card_writer_kaggle.kaggle_quota).
+        q = json.loads((kdir / "quota.json").read_text(encoding="utf-8"))
+        used = q["used_h"] + q["reserved_h"]
+        resets = utc(q["resets_utc"].replace("T", " ").rstrip("Z")).astimezone()
+        batch += (f" · GPU {used:.1f} of {q['total_h']:.0f} h used this week, "
+                  f"{max(0.0, q['total_h'] - used):.1f} h left, resets {resets:%a %d %b %H:%M}")
+        age = (time.time() - q["checked"]) / 60
+        if age > 30:
+            batch += f" (checked {age / 60:.0f} h ago)" if age >= 90 else f" (checked {age:.0f} min ago)"
+    except (OSError, ValueError, KeyError):
+        pass
+    rows = [f"<tr><td>Kaggle (Gemma 4 E4B)</td><td>{n(kaggle)}</td><td>{esc(batch)}</td></tr>",
+            f"<tr><td>Google (Flash-Lite, Gemma 4)</td><td>{n(google)}</td><td>{ago(TRIAL / 'keeper' / 'cloud-writer.out')}</td></tr>"]
+    return ("<section><h2>Card sentences</h2><table><thead><tr><th>Who</th><th>Today</th><th></th></tr></thead>"
+            "<tbody>" + "".join(rows) + f"</tbody></table><p class=\"dim small\">Written all time: {n(len(done_lines))}.</p></section>")
+
+
+def local_day(utc_text) -> str:
+    try:
+        return utc(utc_text).astimezone().strftime("%Y-%m-%d")
+    except (TypeError, ValueError):
         return ""
-    cmps = {(c["round"], c["source"]): c for c in read_jsonl(CLASSIFIER / "compare.jsonl")}
-    names = {"census": "census", "sampler": "sampler", "mixed": "mixed"}
-    rows, total = [], 0
-    for r in rounds:
-        for src, t in r.get("tests", {}).items():
-            safe, loose = t.get("cuts", {}).get(SAFE, {}), t.get("cuts", {}).get(LOOSE, {})
-            c = cmps.get((r.get("round"), src)) or {}
-            o = ((c.get("old") or {}).get("cuts") or {}).get(SAFE)
-            nw = ((c.get("new") or {}).get("cuts") or {}).get(SAFE)
-            learn = f"{nw['share'] - o['share']:+.1f} points" if o and nw else ""
-            total += t.get("compared", 0)
-            rows.append([r.get("round"), local(r.get("utc")), names.get(src, src), n(t.get("compared", 0)),
-                         f"{safe.get('share', 0):.1f}%", f"{safe.get('hides_shown', 0)} of {safe.get('hides', 0)}",
-                         f"{loose.get('share', 0):.1f}%", learn])
-    retraining = tail(CLASSIFIER / "rounds.log", 1)
-    busy = bool(retraining) and "retraining" in retraining[-1]
-    return (f'<section><h2>Classifier rounds {tag("running" if busy else "waiting")}</h2>'
-            + table(["Round", "Time", "Exam", "Repos", "Decides alone", "Hides slipped", "Looser setting",
-                     "Learning"], rows, ["Total", "", "", n(total), "", "", "", ""], scroll="rounds")
-            + '<p class="dim small">Full story, round by round: docs/Trial Rounds.docx</p></section>')
+
 
 
 STYLE = """
@@ -421,13 +413,7 @@ MARK_SCRIPT = """<script>
 
 def signature(notes: list[dict]) -> str:
     """Changes only when something worth a look happens, not on every progress tick."""
-    intake_log = tail(INTAKE / "intake.log", 6)
-    parts = [notes,
-             len(read_jsonl(INTAKE / "hours.jsonl")),
-             sum(1 for l in tail(JUDGE_LOG, 3000) if "failed rows keep their old status" in l),
-             len(read_jsonl(CLASSIFIER / "rounds.jsonl")),
-             len(read_jsonl(CLASSIFIER / "compare.jsonl")),
-             any("hours reached" in l or "STOP file" in l or "stopping" in l for l in intake_log)]
+    parts = [notes, (TRIAL / "card_writer_kaggle" / "reserved.json").exists()]
     return hashlib.sha1(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
@@ -435,8 +421,7 @@ def build() -> None:
     now = datetime.now().strftime("%d %b, %H:%M")
     notes = load_notes()
     oq = len(open_questions(notes))
-    body = (notes_section(notes) + glance_section() + repos_section() + intake_section() + bolt_section()
-            + rounds_section())
+    body = notes_section(notes) + glance_section() + judges_section() + sentences_section()
     icons = {"plain": dot(None), "green": dot("#74AD80"), "orange": dot("#D8A65E")}
     titles = {"plain": "Trial run", "green": "\U0001F7E2 Trial run: something new",
               "orange": "\U0001F7E0 Trial run: question for you"}
@@ -447,7 +432,7 @@ def build() -> None:
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="refresh" content="30"><title>{esc(first_title)}</title>
 <link id="fav" rel="icon" href="{icons['orange'] if oq else icons['plain']}"><style>{STYLE}</style></head>
-<body><main><h1>Trial run</h1>
+<body><main><h1>Necromancer</h1>
 <p class="dim small">Updated {esc(now)}, reloads every 30 seconds.</p>
 {body}
 <footer>Written by tools/checks/trial_status_page.py from the run's logs and the database (read only).</footer>

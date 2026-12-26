@@ -18,6 +18,8 @@ that job's stop file exists, so the stop files still work:
     data/trial/gemini_judge/STOP_GEMINI the Gemini recheck of Bolt's verdicts (data/trial/gemini_judge/recheck_bolt.cmd)
                                         and Gemini Decision 1 on never-judged repos
     data/trial/classifier/STOP_SETTLE   the classifier settling clear cases among never-judged repos
+    data/trial/card_writer_kaggle/STOP_WATCH  the Kaggle card writer (pulls each batch, pushes the next);
+                                        it also writes this file itself if a batch fails twice
     data/trial/STOP_KEEPER              this keeper itself (it then starts nothing)
 
 Started at logon by a shortcut in the Windows Startup folder ("Necromancer trial keeper"); delete the
@@ -50,7 +52,7 @@ BACKOFF = 300             # a job that ended this soon after being started waits
 
 JOBS = [
     {"name": "intake", "match": ("trial_intake.py", " run"), "stop": TRIAL / "intake" / "STOP",
-     "cmd": [PY, "tools/checks/trial_intake.py", "run", "--hours", "24", "--census", "500", "--sampler-step", "3"]},
+     "cmd": [PY, "tools/checks/trial_intake.py", "run", "--hours", "24", "--census", "1000", "--sampler-step", "3"]},
     {"name": "judge", "match": ("judge_new_loop.ps1",), "stop": TRIAL / "intake" / "STOP_JUDGING",
      "cmd": ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(TRIAL / "judge_new_loop.ps1")]},
     {"name": "bolt-server", "match": ("llama-server", "nemotron-bolt"), "stop": TRIAL / "STOP_LOCAL_BOLT",
@@ -85,6 +87,9 @@ JOBS = [
     # checks; Gemini reads only the rest. Approved for the site by the owner on 21 Dec.
     {"name": "classifier-settle", "match": ("classifier_settle.py", " run"), "stop": TRIAL / "classifier" / "STOP_SETTLE",
      "cmd": [PY, "tools/checks/classifier_settle.py", "run"]},
+    {"name": "kaggle-writer", "match": ("card_writer_kaggle.py", " watch"),
+     "stop": TRIAL / "card_writer_kaggle" / "STOP_WATCH",
+     "cmd": [PY, "tools/checks/card_writer_kaggle.py", "watch"]},
 ]
 
 

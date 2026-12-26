@@ -604,16 +604,24 @@ def cmd_run(args, *, transport: Transport = http_post, factory=None, env=None, f
     factory = factory or rw_factory()
     with factory() as s:
         ids = queue_ids(s, args.queue)
+    shared = ""
     if getattr(args, "half", ""):
-        # Two judges on one queue: each takes half the repos by id, so they never ask about the same repo.
-        ids = [i for i in ids if i % 2 == (0 if args.half == "even" else 1)]
-    say(f"{LABEL}, queue {args.queue}{' (' + args.half + ' half)' if getattr(args, 'half', '') else ''}: {len(ids):,} repos; show at P(eligible) >= {args.show_at}, hide below "
+        # Two judges on one queue: each takes its own half by id first. After that it helps with the other
+        # judge's half from the far end, so a judge that is idle (or whose partner is at its daily cap) keeps
+        # working while the two rarely meet; in_queue below skips any repo the other judge already settled.
+        want = 0 if args.half == "even" else 1
+        mine, other = [i for i in ids if i % 2 == want], [i for i in ids if i % 2 != want]
+        ids = mine + ([] if getattr(args, "no_share", False) else other[::-1])
+        shared = f" ({args.half} half: {len(mine):,} own" + ("" if getattr(args, "no_share", False)
+                                                              else f", then {len(other):,} of the other half from the end") + ")"
+    say(f"{LABEL}, queue {args.queue}{shared}: {len(ids):,} repos; show at P(eligible) >= {args.show_at}, hide below "
         f"{args.hide_below}; daily cap {args.daily_cap:,}")
     quota, pacer = Quota(files.quota, args.daily_cap, clock), Pacer(clock=clock, sleep=sleep)
     archivist = Archivist(provider=None)
     stopped = files.stop.exists
     n = Counter()
     i = 0
+    cap_said = False
     while i < len(ids):
         if stopped():
             say("stop file found")
@@ -641,10 +649,15 @@ def cmd_run(args, *, transport: Transport = http_post, factory=None, env=None, f
                 say(f"daily cap reached ({quota.requests:,} requests on {quota.day} Pacific); exiting")
                 break
             wait = quota.seconds_to_reset()
-            say(f"daily cap reached; waiting {wait / 3600:.1f} h for the next Pacific day")
-            if not sleep_for(wait, stopped, sleep):
+            if not cap_said:
+                say(f"daily cap reached; waiting {wait / 3600:.1f} h for the next Pacific day")
+                cap_said = True
+            # Short naps, each followed by a fresh look at the clock: time asleep in a laptop's sleep mode does
+            # not count towards a long sleep, so one 16 hour sleep could run far past the reset.
+            if not sleep_for(min(wait, 600), stopped, sleep):
                 break
             continue
+        cap_said = False
         if not pacer.wait(stopped):
             break
         code, data, kind = 0, {}, "retry"
@@ -852,7 +865,9 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--hide-below", type=float, default=HIDE_BELOW)
     r.add_argument("--dry-run", action="store_true", help="read only: queue sizes and one request, no calls")
     r.add_argument("--model", choices=sorted(MODELS), default="gemini-decision-2")
-    r.add_argument("--half", choices=["even", "odd"], default="", help="only repos with an even or odd id")
+    r.add_argument("--half", choices=["even", "odd"], default="",
+                   help="own half by id first, then help with the other half from the far end")
+    r.add_argument("--no-share", action="store_true", help="with --half: never touch the other half")
     sub.add_parser("calibrate", help="measure the verdict rules on the exam's saved answers (offline)")
     sub.add_parser("report", help="what the runs so far decided")
     rs = sub.add_parser("restore", help="put back the verdicts from before Gemini")

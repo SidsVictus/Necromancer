@@ -70,15 +70,17 @@ def fetch(url: str, want: str) -> Path:
             with urllib.request.urlopen(req, timeout=120) as resp, dest.open("wb") as fh:
                 while block := resp.read(1 << 22):
                     fh.write(block)
-            break
+            got = sha256(dest)
+            if got == want:
+                break
+            # A stream can end early with no error; a bad file gets downloaded again.
+            log(f"{dest.name}: checksum mismatch ({dest.stat().st_size} bytes), trying again")
         except Exception as exc:  # noqa: BLE001
             log(f"{dest.name}: {type(exc).__name__}, trying again")
-            time.sleep(10 * (attempt + 1))
+        dest.unlink(missing_ok=True)
+        time.sleep(10 * (attempt + 1))
     else:
-        raise RuntimeError(f"could not download {dest.name}")
-    got = sha256(dest)
-    if got != want:
-        raise RuntimeError(f"{dest.name}: checksum mismatch ({got})")
+        raise RuntimeError(f"could not download {dest.name} with a good checksum")
     log(f"got {dest.name}, {dest.stat().st_size / 1e9:.2f} GB in {time.monotonic() - started:.0f} s, checksum good")
     return dest
 
