@@ -17,6 +17,8 @@ data/
 *.db
 # ...except the site's small sample data, which has to ship with the site
 !FRONTEND/data/
+# The search pool is the project's data: it never goes on GitHub.
+FRONTEND/data/pool.js
 
 # Local copies of data/ (large, never pushed)
 backups/
