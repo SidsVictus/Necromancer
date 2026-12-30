@@ -237,9 +237,14 @@ def hidden_judge():
     return or_(*(by.like(f"{p}%") for p in prefixes))
 
 
-def eligible_filter():
-    """SQL conditions for repos that may be shown to people."""
+def verdict_filter():
+    """SQL conditions for repos whose verdict lets them be shown, whether or not GitHub still has them."""
     return (Repo.status.in_(ELIGIBLE), Repo.archived.is_(False), not_(hidden_judge()))
+
+
+def eligible_filter():
+    """SQL conditions for repos that may be shown to people (a repo gone from GitHub never is)."""
+    return (*verdict_filter(), Repo.gone_at.is_(None))
 
 
 def domain_slugs(session: Session) -> dict[int, str]:

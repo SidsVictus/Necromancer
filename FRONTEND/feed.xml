@@ -6,7 +6,168 @@
     <description>Six well-made GitHub projects a day that nobody is looking at.</description>
     <language>en</language>
     <atom:link href="https://necromancer.surge.sh/feed.xml" rel="self" type="application/rss+xml" />
-    <lastBuildDate>Sat, 26 Dec 2026 00:00:00 +0000</lastBuildDate>
+    <lastBuildDate>Wed, 30 Dec 2026 00:00:00 +0000</lastBuildDate>
+    <item>
+      <title>TarsLab/obsidian-tars: Tars is an Obsidian plugin that enables text generation using tag suggestions with various AI services.</title>
+      <link>https://github.com/TarsLab/obsidian-tars</link>
+      <description>Lead pick for 2026-12-30. TypeScript · Maintained. Tars is an Obsidian plugin that supports text generation based on tag suggestions, using services like Claude, OpenAI, Gemini, DeepSeek, SiliconFlow, OpenRouter, MiniMax, LongCat, Ollama, Kimi, Doubao, Qwen, Zhipu, QianFan &amp; more. The name Tars comes from the robot Tars in the movie "Interstellar".</description>
+      <guid isPermaLink="false">necromancer:2026-12-30:tarslab-obsidian-tars</guid>
+      <pubDate>Wed, 30 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>arran4/gobookmarks: Gobookmarks is a self-hosted landing page that renders bookmarks from a text file backed by Git or SQL.</title>
+      <link>https://github.com/arran4/gobookmarks</link>
+      <description>Pick for 2026-12-30. Go · Maintained. gobookmarks is a self-hosted personal landing page / start page that renders your bookmarks from a simple text file you own. Edit and store your data with visual tools or plain text, backed by Git (GitHub, GitLab, local Git, or SQL) so there is no lock-in and you always have history.</description>
+      <guid isPermaLink="false">necromancer:2026-12-30:arran4-gobookmarks</guid>
+      <pubDate>Wed, 30 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>stanford-crfm/helm: HELM is a Python framework enabling holistic, reproducible evaluation of foundation models using standardized benchmarks and metrics.</title>
+      <link>https://github.com/stanford-crfm/helm</link>
+      <description>Pick for 2026-12-30. Python · Maintained. Note: HELM entered maintenance mode on June 1, 2026. For more information, refer to the Maintenance Mode Policy.</description>
+      <guid isPermaLink="false">necromancer:2026-12-30:stanford-crfm-helm</guid>
+      <pubDate>Wed, 30 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>MZRCode/mzrjs: MZRJS is a zero dependency JavaScript and Node.js utility toolkit offering time, async, string, math, and object functions.</title>
+      <link>https://github.com/MZRCode/mzrjs</link>
+      <description>Pick for 2026-12-30. JavaScript · Maintained. Zero-dependency JavaScript &amp; Node.js utility toolkit. CommonJS, ESM &amp; Browser ready &amp;middot; TypeScript definitions included.</description>
+      <guid isPermaLink="false">necromancer:2026-12-30:mzrcode-mzrjs</guid>
+      <pubDate>Wed, 30 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>metent/uair: Uair is a minimal pomodoro timer for UNIX like operating systems that prints remaining time to standard output for use in status bars.</title>
+      <link>https://github.com/metent/uair</link>
+      <description>Pick for 2026-12-30. Rust · Complete. uair is a minimal pomodoro timer for UNIX-like operating systems. Unlike other timers, uair simply prints the remaining time to standard output. Other than making the code more maintainable, this design allows uair to be very extensible as it can be used in various status bars and even command-line and graphical user…</description>
+      <guid isPermaLink="false">necromancer:2026-12-30:metent-uair</guid>
+      <pubDate>Wed, 30 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>unreadcode/sail: Sail is a native macOS proxy client for sing-box supporting system proxy, TUN, subscriptions, and rule-based routing.</title>
+      <link>https://github.com/unreadcode/sail</link>
+      <description>Pick for 2026-12-30. Swift · Maintained. System proxy / TUN · Subscriptions · Rule-based routing · Live traffic &amp; connections · Latency tests</description>
+      <guid isPermaLink="false">necromancer:2026-12-30:unreadcode-sail</guid>
+      <pubDate>Wed, 30 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Chlience/yt-dlp-tauri: Yt-dlp-tauri is a minimal desktop downloader for Windows that previews metadata and downloads videos using yt-dlp.</title>
+      <link>https://github.com/Chlience/yt-dlp-tauri</link>
+      <description>Lead pick for 2026-12-29. JavaScript · Maintained. yt-dlp-tauri is a small desktop app for downloading videos with yt-dlp without writing command-line options by hand. Paste a video URL from a site supported by yt-dlp, preview the metadata, choose a quality, and download an MP4-friendly file from a focused desktop UI.</description>
+      <guid isPermaLink="false">necromancer:2026-12-29:chlience-yt-dlp-tauri</guid>
+      <pubDate>Tue, 29 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>tuotoo/biu: Biu is a toolkit library for go-restful applications.</title>
+      <link>https://github.com/tuotoo/biu</link>
+      <description>Pick for 2026-12-29. Go · Maintained. All our projects follow the GitFlow branching model, from development to release. If you are not familiar with it, there are several guides and tutorials to make you understand what it is about.</description>
+      <guid isPermaLink="false">necromancer:2026-12-29:tuotoo-biu</guid>
+      <pubDate>Tue, 29 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>mmazzarolo/ordinary-puzzles-app: Ordinary Puzzles is a minimalistic puzzle game inspired by Linjat, available on mobile and web.</title>
+      <link>https://github.com/mmazzarolo/ordinary-puzzles-app</link>
+      <description>Pick for 2026-12-29. TypeScript · Maintained. Ordinary Puzzles is a minimalistic puzzle game build with React Native, React Native for Web, TypeScript and MobX. Ordinary Puzzles is free, has no ads, and no in-app purchases. You can download it on the Google Play Store, on the Apple App Store, or play it directly on the web as a Progressive Web App.</description>
+      <guid isPermaLink="false">necromancer:2026-12-29:mmazzarolo-ordinary-puzzles-app</guid>
+      <pubDate>Tue, 29 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>mamrhein/f256.rs: F256 is a comprehensive Rust implementation of a 256-bit floating-point type supporting arithmetic and elementary functions.</title>
+      <link>https://github.com/mamrhein/f256.rs</link>
+      <description>Pick for 2026-12-29. Rust · Maintained. This is a comprehensive Rust implementation of a 256-bit floating-point type (f256) with extensive functionality for arithmetic and various mathematical operations.</description>
+      <guid isPermaLink="false">necromancer:2026-12-29:mamrhein-f256-rs</guid>
+      <pubDate>Tue, 29 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>agentodyssey/agentodyssey: AgentOdyssey is an engine and evaluation framework for generating open-ended text games and testing continual learning agents.</title>
+      <link>https://github.com/agentodyssey/agentodyssey</link>
+      <description>Pick for 2026-12-29. Python · Maintained. AgentOdyssey is a lightweight interactive environment that supports both novel game generation, a unified agent interface, and multifaceted evaluation. It is designed to evaluate test-time continual learning agents across five key abilities: exploration, world knowledge acquisition, episodic memory, skill learning…</description>
+      <guid isPermaLink="false">necromancer:2026-12-29:agentodyssey-agentodyssey</guid>
+      <pubDate>Tue, 29 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>crmne/zapfast: ZapFast is a lightweight, native WhatsApp client for Linux, macOS, and Windows.</title>
+      <link>https://github.com/crmne/zapfast</link>
+      <description>Lead pick for 2026-12-28. Rust · Maintained. ZapFast is a WhatsApp client written in Rust with egui and fastframe, the framework behind a family of native desktop apps. It links to your phone as a companion device through whatsapp-rust and has no browser engine.</description>
+      <guid isPermaLink="false">necromancer:2026-12-28:crmne-zapfast</guid>
+      <pubDate>Mon, 28 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>hdorgeval/playwright-fluent: Playwright Fluent provides a fluent API for test automation, including selector, assertion, and mock APIs.</title>
+      <link>https://github.com/hdorgeval/playwright-fluent</link>
+      <description>Pick for 2026-12-28. TypeScript · Complete. If not already installed, the playwright package should also be installed with a version &gt;= 1.12.0</description>
+      <guid isPermaLink="false">necromancer:2026-12-28:hdorgeval-playwright-fluent</guid>
+      <pubDate>Mon, 28 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>techno-artisan/phpstan-strict-rules: Techno Artisan strict rules enforce clean PHP by flagging untyped class constants, loose comparisons, and ambiguous empty checks.</title>
+      <link>https://github.com/techno-artisan/phpstan-strict-rules</link>
+      <description>Pick for 2026-12-28. PHP · Complete. Uncompromising, purely-syntactic PHPStan rules, because loose semantics hide bugs.</description>
+      <guid isPermaLink="false">necromancer:2026-12-28:techno-artisan-phpstan-strict-rules</guid>
+      <pubDate>Mon, 28 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>OHF-Voice/intents: Intents provides training data for local voice control within Home Assistant.</title>
+      <link>https://github.com/OHF-Voice/intents</link>
+      <description>Pick for 2026-12-28. Python · Maintained. This repository contains training data for Home Assistant's local voice control.</description>
+      <guid isPermaLink="false">necromancer:2026-12-28:ohf-voice-intents</guid>
+      <pubDate>Mon, 28 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>dellacmatt/sass-css-mixins: Sass CSS Mixins offers recipes for fluid type, smooth shadows, and vivid gradients as plain CSS and Sass mixins.</title>
+      <link>https://github.com/dellacmatt/sass-css-mixins</link>
+      <description>Pick for 2026-12-28. JavaScript · Maintained. Sass mixins for the CSS that is hard to remember: fluid type, smooth shadows, vivid gradients, container queries, accessible motion and more. One file, no dependencies, plain CSS out.</description>
+      <guid isPermaLink="false">necromancer:2026-12-28:dellacmatt-sass-css-mixins</guid>
+      <pubDate>Mon, 28 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>cloudwego/goref: Goref is a command-line tool that analyzes Go heap object reference distribution to help locate memory leaks and optimize GC overhead.</title>
+      <link>https://github.com/cloudwego/goref</link>
+      <description>Pick for 2026-12-28. Go · Maintained. Goref is a Go heap object reference analysis tool based on delve.</description>
+      <guid isPermaLink="false">necromancer:2026-12-28:cloudwego-goref</guid>
+      <pubDate>Mon, 28 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>go-fuego/fuego: Fuego is a Go API framework that automatically generates OpenAPI 3 documentation from source code.</title>
+      <link>https://github.com/go-fuego/fuego</link>
+      <description>Lead pick for 2026-12-27. Go · Maintained. The framework for busy Go developers</description>
+      <guid isPermaLink="false">necromancer:2026-12-27:go-fuego-fuego</guid>
+      <pubDate>Sun, 27 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>aegis-aead/openssl: OpenSSL is a toolkit for TLS, DTLS, and QUIC protocols, supporting AEGIS cipher suites.</title>
+      <link>https://github.com/aegis-aead/openssl</link>
+      <description>Pick for 2026-12-27. C · Maintained. [![github actions ci badge]][github actions ci]</description>
+      <guid isPermaLink="false">necromancer:2026-12-27:aegis-aead-openssl</guid>
+      <pubDate>Sun, 27 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>fede1024/rust-rdkafka: Rust-rdkafka provides a safe interface to librdkafka for asynchronous Kafka communication.</title>
+      <link>https://github.com/fede1024/rust-rdkafka</link>
+      <description>Pick for 2026-12-27. Rust · Maintained. A fully asynchronous, [futures]-enabled [Apache Kafka] client library for Rust based on [librdkafka].</description>
+      <guid isPermaLink="false">necromancer:2026-12-27:fede1024-rust-rdkafka</guid>
+      <pubDate>Sun, 27 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>xinjli/alqalign: ALQAlign is a phoneme-based multilingual speech alignment toolkit that aligns text and audio.</title>
+      <link>https://github.com/xinjli/alqalign</link>
+      <description>Pick for 2026-12-27. Python · Complete. It is supposed to be able to handle ~8k language (at least theoretically). See the full list of supported languages.</description>
+      <guid isPermaLink="false">necromancer:2026-12-27:xinjli-alqalign</guid>
+      <pubDate>Sun, 27 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>sameera/nexus: Nexus is a lean, spec-driven delivery pipeline that forces human decisions over AI generated artifacts.</title>
+      <link>https://github.com/sameera/nexus</link>
+      <description>Pick for 2026-12-27. TypeScript · Maintained. A Lean, Spec-Driven Delivery Pipeline for the Age of AI Agents</description>
+      <guid isPermaLink="false">necromancer:2026-12-27:sameera-nexus</guid>
+      <pubDate>Sun, 27 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>ssborbis/ContextSearch-web-ext: ContextSearch web-ext is a browser extension that lets you add any search engine and search using custom menus and shortcuts.</title>
+      <link>https://github.com/ssborbis/ContextSearch-web-ext</link>
+      <description>Pick for 2026-12-27. JavaScript · Maintained. Add any search engine to your Web Extensions-compatible browser and search using a variety of menus and shortcuts. Originally written as a replacement for Ben Basson's Context Search.</description>
+      <guid isPermaLink="false">necromancer:2026-12-27:ssborbis-contextsearch-web-ext</guid>
+      <pubDate>Sun, 27 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
     <item>
       <title>WordPress/wordpress-playground: WordPress Playground runs WordPress in the browser using WebAssembly without needing a PHP server.</title>
       <link>https://github.com/WordPress/wordpress-playground</link>
@@ -174,118 +335,6 @@
       <description>Pick for 2026-12-23. TypeScript · Complete. Per-stream royalties, for the words AI reads. Settled in USDC on Arc.</description>
       <guid isPermaLink="false">necromancer:2026-12-23:0xkinno-honorar</guid>
       <pubDate>Wed, 23 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>eclipse-zenoh/zenoh: Zenoh unifies data in motion, at rest, and computations by blending pub/sub with geo-distributed storage and queries.</title>
-      <link>https://github.com/eclipse-zenoh/zenoh</link>
-      <description>Lead pick for 2026-12-22. Rust · Maintained. Eclipse Zenoh: Zero Overhead Pub/Sub, Store/Query and Compute.</description>
-      <guid isPermaLink="false">necromancer:2026-12-22:eclipse-zenoh-zenoh</guid>
-      <pubDate>Tue, 22 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>LetsFG/LetsFG: LetsFG allows AI agents to search and book the best flights and hotels globally.</title>
-      <link>https://github.com/LetsFG/LetsFG</link>
-      <description>Pick for 2026-12-22. Python · Maintained. Ask Claude, press Approve, get your ticket.</description>
-      <guid isPermaLink="false">necromancer:2026-12-22:letsfg-letsfg</guid>
-      <pubDate>Tue, 22 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>bwmarrin/snowflake: Snowflake is a Go package that generates, parses, and converts Twitter snowflake IDs, supporting custom formats and epochs.</title>
-      <link>https://github.com/bwmarrin/snowflake</link>
-      <description>Pick for 2026-12-22. Go · Complete. snowflake is a Go package that provides A very simple Twitter snowflake generator. Methods to parse existing snowflake IDs. Methods to convert a snowflake ID into several other data types and back. JSON Marshal/Unmarshal functions to easily use snowflake IDs within a JSON API.</description>
-      <guid isPermaLink="false">necromancer:2026-12-22:bwmarrin-snowflake</guid>
-      <pubDate>Tue, 22 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>LimeSurvey/LimeSurvey: LimeSurvey is a free and open-source online survey platform for gathering feedback and conducting research.</title>
-      <link>https://github.com/LimeSurvey/LimeSurvey</link>
-      <description>Pick for 2026-12-22. JavaScript · Maintained. It's what we love and do best since 2006...</description>
-      <guid isPermaLink="false">necromancer:2026-12-22:limesurvey-limesurvey</guid>
-      <pubDate>Tue, 22 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>DataDog/browser-sdk: Browser SDK collects and sends browser data, including logs and real user monitoring data, to Datadog.</title>
-      <link>https://github.com/DataDog/browser-sdk</link>
-      <description>Pick for 2026-12-22. TypeScript · Maintained. See the dedicated Datadog Browser Log Collection documentation to learn how to forward logs from your browser application to Datadog.</description>
-      <guid isPermaLink="false">necromancer:2026-12-22:datadog-browser-sdk</guid>
-      <pubDate>Tue, 22 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>gianni-labs/harness-skills-kit: Spec-Design Harness guides AI development from idea to MVP using fixed-contract skills that prevent agent improvisation.</title>
-      <link>https://github.com/gianni-labs/harness-skills-kit</link>
-      <description>Pick for 2026-12-22.  · Complete. Un harness de desarrollo asistido por IA: de la idea cruda a un MVP sólido, y a las mejoras que vienen después, sin que el agente improvise.</description>
-      <guid isPermaLink="false">necromancer:2026-12-22:gianni-labs-harness-skills-kit</guid>
-      <pubDate>Tue, 22 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>WWBN/AVideo: AVideo is a self-hosted platform for publishing, managing, and monetizing on demand videos and live broadcasts.</title>
-      <link>https://github.com/WWBN/AVideo</link>
-      <description>Lead pick for 2026-12-21. PHP · Maintained. I thank God for graciously, through His mercy, giving me all the necessary knowledge acquired throughout my life and throughout the development of this project. It is only through His grace and provision that this was possible, and I am truly grateful for His presence every step of the way.</description>
-      <guid isPermaLink="false">necromancer:2026-12-21:wwbn-avideo</guid>
-      <pubDate>Mon, 21 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>microsoft/playwright-vscode: Playwright Test for VS Code integrates Playwright into VS Code for running, debugging, recording, and tuning tests.</title>
-      <link>https://github.com/microsoft/playwright-vscode</link>
-      <description>Pick for 2026-12-21. TypeScript · Maintained. This extension integrates Playwright into your VS Code workflow. Here is what it can do:</description>
-      <guid isPermaLink="false">necromancer:2026-12-21:microsoft-playwright-vscode</guid>
-      <pubDate>Mon, 21 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>rust-lang/libc: Libc provides raw FFI bindings for platform system libraries, including type definitions, constants, and function headers.</title>
-      <link>https://github.com/rust-lang/libc</link>
-      <description>Pick for 2026-12-21. Rust · Maintained. [![GHA Status]][GitHub Actions] [![Latest Version]][crates.io] [![Documentation]][docs.rs] ![License]</description>
-      <guid isPermaLink="false">necromancer:2026-12-21:rust-lang-libc</guid>
-      <pubDate>Mon, 21 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>Scalingo/cli: Scalingo CLI is a command line utility for managing applications and containers on the Scalingo PaaS.</title>
-      <link>https://github.com/Scalingo/cli</link>
-      <description>Pick for 2026-12-21. Go · Maintained. This repository contains the command line utility for the public PaaS Scalingo.</description>
-      <guid isPermaLink="false">necromancer:2026-12-21:scalingo-cli</guid>
-      <pubDate>Mon, 21 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>dietah/nut-http: Nut-http provides an HTTP API wrapper to output UPS command data from NUT as structured JSON.</title>
-      <link>https://github.com/dietah/nut-http</link>
-      <description>Pick for 2026-12-21. JavaScript · Complete. A HTTP API that wraps output of the upsc command as a JSON output and serves it on an endpoint. Meant to be used in a Docker environment and dependent on nut-upsd to serve as data input.</description>
-      <guid isPermaLink="false">necromancer:2026-12-21:dietah-nut-http</guid>
-      <pubDate>Mon, 21 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>tinker495/jax-baseline: Jax-Baseline implements reinforcement learning algorithms like DQN and PPO using JAX and Flax/Haiku.</title>
-      <link>https://github.com/tinker495/jax-baseline</link>
-      <description>Pick for 2026-12-21. Python · Maintained. Jax-Baseline is a Reinforcement Learning implementation using JAX and Flax/Haiku libraries, mirroring the functionality of Stable-Baselines.</description>
-      <guid isPermaLink="false">necromancer:2026-12-21:tinker495-jax-baseline</guid>
-      <pubDate>Mon, 21 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>duncaneddy/brahe: Brahe is a satellite dynamics library providing practical tools for research and engineering applications.</title>
-      <link>https://github.com/duncaneddy/brahe</link>
-      <description>Lead pick for 2026-12-20. Rust · Maintained. Brahe is a modern satellite dynamics library for research and engineering applications. It is designed to be quick-to-deploy, composable, extensible, and easy-to-learn. The north-star of the development is enabling users to solve meaningful problems quickly and correctly.</description>
-      <guid isPermaLink="false">necromancer:2026-12-20:duncaneddy-brahe</guid>
-      <pubDate>Sun, 20 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>kube-logging/logging-operator: Logging Operator automates the deployment and configuration of a Kubernetes logging pipeline using collectors and forwarders.</title>
-      <link>https://github.com/kube-logging/logging-operator</link>
-      <description>Pick for 2026-12-20. Go · Maintained. The Logging operator is now a CNCF Sandbox project.</description>
-      <guid isPermaLink="false">necromancer:2026-12-20:kube-logging-logging-operator</guid>
-      <pubDate>Sun, 20 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>stamhoofd/stamhoofd: Stamhoofd is user friendly software supporting clubs and non-profits with its monorepo structure.</title>
-      <link>https://github.com/stamhoofd/stamhoofd</link>
-      <description>Pick for 2026-12-20. TypeScript · Maintained. We use monorepo to make it easier for new contributors to make changes without having to work in different repositories and creating multiple pull requests.</description>
-      <guid isPermaLink="false">necromancer:2026-12-20:stamhoofd-stamhoofd</guid>
-      <pubDate>Sun, 20 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>yunwei37/dgx-spark-4-ring-no-switch: Dgx-spark-4-ring-no-switch provides reproducible large language model inference on four DGX Spark nodes connected in a direct switchless ring.</title>
-      <link>https://github.com/yunwei37/dgx-spark-4-ring-no-switch</link>
-      <description>Pick for 2026-12-20. Python · Maintained. Reproducible large-model inference on four NVIDIA DGX Spark systems (GB10, sm_121, 128 GB unified memory each) wired as a direct ConnectX ring with no switch. The repository publishes the serving profiles, ring launchers, pinned ARM64 runtime images, benchmark records and configuration decisions for every layout…</description>
-      <guid isPermaLink="false">necromancer:2026-12-20:yunwei37-dgx-spark-4-ring-no-switch</guid>
-      <pubDate>Sun, 20 Dec 2026 00:00:00 +0000</pubDate>
     </item>
   </channel>
 </rss>

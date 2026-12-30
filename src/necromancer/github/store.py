@@ -60,6 +60,7 @@ KEEP_IF_MISSING = ("description", "homepage", "license", "default_branch", "lang
 def apply_fetched(repo: Repo, data: dict, now: datetime | None = None) -> None:
     """Copy a parsed GraphQL answer onto an existing or new row."""
     now = now or utcnow()
+    repo.gone_at = None  # GitHub just answered for it, so it is there
 
     for field in EVIDENCE_FIELDS:
         setattr(repo, field, data.get(field))

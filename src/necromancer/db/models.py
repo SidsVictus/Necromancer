@@ -106,6 +106,9 @@ class Repo(Base):
     is_fork: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     homepage: Mapped[str | None] = mapped_column(String(300), nullable=True)
     evidence_fetched_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # When GitHub stopped finding the repo (deleted or made private). Set by the "still there?" check,
+    # cleared by any later fetch that finds it. A gone repo is never shown.
+    gone_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     # --- Who decided the status, and why -----------------------------------
     classified_by: Mapped[str | None] = mapped_column(String(120), nullable=True)   # "heuristic", "nim:<model>", "community", "legacy"

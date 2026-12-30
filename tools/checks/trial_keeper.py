@@ -20,6 +20,7 @@ that job's stop file exists, so the stop files still work:
     data/trial/classifier/STOP_SETTLE   the classifier settling clear cases among never-judged repos
     data/trial/card_writer_kaggle/STOP_WATCH  the Kaggle card writer (pulls each batch, pushes the next);
                                         it also writes this file itself if a batch fails twice
+    data/trial/STOP_STILL_THERE         the "still there?" check that takes deleted or private repos off the site
     data/trial/STOP_KEEPER              this keeper itself (it then starts nothing)
 
 Started at logon by a shortcut in the Windows Startup folder ("Necromancer trial keeper"); delete the
@@ -52,7 +53,7 @@ BACKOFF = 300             # a job that ended this soon after being started waits
 
 JOBS = [
     {"name": "intake", "match": ("trial_intake.py", " run"), "stop": TRIAL / "intake" / "STOP",
-     "cmd": [PY, "tools/checks/trial_intake.py", "run", "--hours", "24", "--census", "1000", "--sampler-step", "3"]},
+     "cmd": [PY, "tools/checks/trial_intake.py", "run", "--hours", "24", "--census", "1500", "--sampler-step", "3"]},
     {"name": "judge", "match": ("judge_new_loop.ps1",), "stop": TRIAL / "intake" / "STOP_JUDGING",
      "cmd": ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(TRIAL / "judge_new_loop.ps1")]},
     {"name": "bolt-server", "match": ("llama-server", "nemotron-bolt"), "stop": TRIAL / "STOP_LOCAL_BOLT",
@@ -90,6 +91,9 @@ JOBS = [
     {"name": "kaggle-writer", "match": ("card_writer_kaggle.py", " watch"),
      "stop": TRIAL / "card_writer_kaggle" / "STOP_WATCH",
      "cmd": [PY, "tools/checks/card_writer_kaggle.py", "watch"]},
+    {"name": "still-there", "match": ("still_there.py", " run"),
+     "stop": TRIAL / "STOP_STILL_THERE",
+     "cmd": [PY, "tools/checks/still_there.py", "run"]},
 ]
 
 

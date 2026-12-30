@@ -254,6 +254,9 @@
     var dom = r.domain ? N.domain(r.domain) : null;
     var seed = N.hash('report-' + (r.id || r.full_name));
     var desc = N.descOf ? N.descOf(r) : (r.description || '');
+    /* Skip the description when the README quote below already says it word for word. */
+    var words = function (t) { return (String(t || '').toLowerCase().match(/[a-z0-9]+/g) || []).join(' '); };
+    if (desc && r.excerpt && (' ' + words(r.excerpt) + ' ').indexOf(' ' + words(desc) + ' ') !== -1) desc = '';
 
     body.innerHTML =
       '<article class="exh" data-state="' + st + '">' +
