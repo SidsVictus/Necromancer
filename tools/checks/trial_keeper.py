@@ -50,10 +50,11 @@ BOLT_SERVER = [str(LLM / "llama.cpp-b11459-cuda13.4" / "llama-server.exe"),
                "--jinja", "--reasoning", "off", "--metrics"]
 CHECK_EVERY = 60          # seconds
 BACKOFF = 300             # a job that ended this soon after being started waits this long before the next try
+                          # (a job's own "backoff" overrides it: the judges come back after 60 s, so new repos never wait long)
 
 JOBS = [
     {"name": "intake", "match": ("trial_intake.py", " run"), "stop": TRIAL / "intake" / "STOP",
-     "cmd": [PY, "tools/checks/trial_intake.py", "run", "--hours", "24", "--census", "1500", "--sampler-step", "3"]},
+     "cmd": [PY, "tools/checks/trial_intake.py", "run", "--hours", "24", "--census", "10000", "--sampler-step", "3"]},
     {"name": "judge", "match": ("judge_new_loop.ps1",), "stop": TRIAL / "intake" / "STOP_JUDGING",
      "cmd": ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(TRIAL / "judge_new_loop.ps1")]},
     {"name": "bolt-server", "match": ("llama-server", "nemotron-bolt"), "stop": TRIAL / "STOP_LOCAL_BOLT",
@@ -78,12 +79,12 @@ JOBS = [
     # Gemini Decision 2 rejudges every Bolt verdict, queue by queue. Each queue only holds repos Bolt still owns,
     # and the daily count lives in quota.json, so a restart picks up where it stopped without going over the cap.
     {"name": "gemini-recheck", "match": ("recheck_bolt.cmd",), "stop": TRIAL / "gemini_judge" / "STOP_GEMINI",
-     "cmd": ["cmd.exe", "/c", str(TRIAL / "gemini_judge" / "recheck_bolt.cmd")]},
+     "cmd": ["cmd.exe", "/c", str(TRIAL / "gemini_judge" / "recheck_bolt.cmd")], "backoff": 60},
     # Gemini Decision 1 (its own free 10,000 a day) judges never-judged repos with even ids; Decision 2 takes
     # the odd ids once its recheck is done (last step of recheck_bolt.cmd). Same stop file as the recheck.
     {"name": "gemini-d1", "match": ("gemini_judge.py", "gemini-decision-1"), "stop": TRIAL / "gemini_judge" / "STOP_GEMINI",
      "cmd": [PY, "tools/checks/gemini_judge.py", "run", "--queue", "unread", "--model", "gemini-decision-1",
-             "--half", "even"]},
+             "--half", "even"], "backoff": 60},
     # The classifier (trained on Gemini) settles never-judged repos it is at least 90% sure about, plus the free
     # checks; Gemini reads only the rest. Approved for the site by the owner on 21 Dec.
     {"name": "classifier-settle", "match": ("classifier_settle.py", " run"), "stop": TRIAL / "classifier" / "STOP_SETTLE",
@@ -162,7 +163,7 @@ def main() -> int:
                     say(f"{job['name']}: not running and its stop file is there, so it stays stopped")
                     skipped.add(job["name"])
                 continue
-            if time.time() - last_start.get(job["name"], 0) < BACKOFF:
+            if time.time() - last_start.get(job["name"], 0) < job.get("backoff", BACKOFF):
                 continue
             try:
                 pid = start(job)

@@ -4,14 +4,15 @@
     python tools/checks/trial_intake.py run --hours 12 --census 500 --sampler-step 3
     python tools/checks/trial_intake.py status
 
-What one hour does:
+What one hour does (the sweep rests while --pile-cap repos already wait for a judge, so the judges always
+have about a day of work but repos never wait long enough to go stale; the star search runs every hour):
   1. Census repos. Random pages of GitHub's list of every public repo (GET /repositories?since=), the v4
      sieve on GitHub's own facts (fork, mirror, archived, disabled or locked, empty, no README, kind rules
      that need no README), then the project's full fetch for the survivors. They are added as UNKNOWN rows
      with source "census-trial". These are mostly repos with no stars, the kind the census will be full of.
      The very first hour also brings in the survivors of the 10,000 random repos already looked up in
      step M2 (data/census_probe), so the first batch is large.
-  2. Sampler repos. The project's own `necromancer fetch` for the five main languages, a few more repos per
+  2. Sampler repos (run alongside the census since 30 Dec). The project's own `necromancer fetch` for the five main languages, a few more repos per
      language, stars and push cell each hour (10 to 5,000 stars, like the rest of the database).
 
 Every repo added is written to data/trial/intake/added.jsonl with its hour and source, so a test knows
@@ -125,8 +126,10 @@ async def cheap_facts(gql, node_ids: list[str]) -> list[dict]:
         nodes = ((body.get("data") or {}).get("nodes")) or [None] * len(ids)
         return [mc.facts_from_node(n) if n else {"node_id": nid, "found": False} for nid, n in zip(ids, nodes)]
 
-    for i in range(0, len(node_ids), 40):
-        out.extend(await look_up(node_ids[i:i + 40]))
+    # The queries of one page go together (each takes about 3.5 s, mostly GitHub's own time).
+    parts = await asyncio.gather(*(look_up(node_ids[i:i + 40]) for i in range(0, len(node_ids), 40)))
+    for part in parts:
+        out.extend(part)
     return out
 
 
@@ -134,37 +137,56 @@ def survives(facts: dict) -> bool:
     return bool(facts.get("found")) and not any(hit for _, hit in mc.sieve_rules(facts, "github"))
 
 
-async def store_full(gql, survivors: list[dict], known: set[int], hour: int, how: str) -> int:
-    """The project's full fetch for the survivors, added as new UNKNOWN rows. Returns how many were added."""
+async def store_full(gql, survivors: list[dict], known: set[int], hour: int, how: str, parallel: int = 6) -> int:
+    """The project's full fetch for the survivors, added as new UNKNOWN rows. Returns how many were added.
+
+    Batches of 10 go to GitHub `parallel` at a time (one batch takes about 6 s, mostly GitHub's own time)."""
     from necromancer.db.session import get_session
     from necromancer.github.store import new_repo, utcnow
+    from sqlalchemy.exc import IntegrityError
 
     added = 0
-    for i in range(0, len(survivors), 10):
-        batch = [f for f in survivors[i:i + 10] if f.get("github_id") not in known]
-        if not batch:
-            continue
+    gate = asyncio.Semaphore(parallel)
+
+    async def one(batch: list[dict]) -> None:
+        nonlocal added
         targets = []
         for f in batch:
             owner, _, name = (f.get("full_name") or "").partition("/")
             targets.append((owner, name, f.get("language")))
-        results = await gql.fetch_many(targets)
-        now, rows = utcnow(), []
-        with get_session() as s:
-            for f, data in zip(batch, results):
-                if not data:
-                    continue
-                gid = data.get("github_id")
-                if gid != f.get("github_id") or gid in known or data.get("is_fork") or data.get("archived"):
-                    continue
-                if not (data.get("readme") or "").strip():
-                    continue  # the sieve saw a README file, but it is blank or under a name the fetch does not read
-                s.add(new_repo(data, stratum=STRATUM, source=SOURCE, now=now))
-                known.add(gid)
-                added += 1
-                rows.append({"repo": data.get("full_name"), "github_id": gid, "source": SOURCE, "hour": hour,
-                             "how": how, "stars": data.get("stars"), "added_utc": stamp()})
-        record(rows)
+        async with gate:
+            results = await gql.fetch_many(targets)
+        now, keep = utcnow(), []
+        for f, data in zip(batch, results):
+            if not data:
+                continue
+            gid = data.get("github_id")
+            if gid != f.get("github_id") or gid in known or data.get("is_fork") or data.get("archived"):
+                continue
+            if not (data.get("readme") or "").strip():
+                continue  # the sieve saw a README file, but it is blank or under a name the fetch does not read
+            known.add(gid)
+            keep.append(data)
+        saved = []
+        try:
+            with get_session() as s:
+                s.add_all(new_repo(d, stratum=STRATUM, source=SOURCE, now=now) for d in keep)
+            saved = keep
+        except IntegrityError:  # the sampler, running alongside, stored one of these first: save the rest one by one
+            for d in keep:
+                try:
+                    with get_session() as s:
+                        s.add(new_repo(d, stratum=STRATUM, source=SOURCE, now=now))
+                    saved.append(d)
+                except IntegrityError:
+                    pass
+        added += len(saved)
+        record([{"repo": d.get("full_name"), "github_id": d.get("github_id"), "source": SOURCE, "hour": hour,
+                 "how": how, "stars": d.get("stars"), "added_utc": stamp()} for d in saved])
+
+    batches = [b for b in ([f for f in survivors[i:i + 10] if f.get("github_id") not in known]
+                           for i in range(0, len(survivors), 10)) if b]
+    await asyncio.gather(*(one(b) for b in batches))
     return added
 
 
@@ -175,7 +197,14 @@ async def seed_from_probe(gql, known: set[int], hour: int) -> int:
     return await store_full(gql, keep, known, hour, "M2 sample")
 
 
-async def census_hour(gh, gql, known: set[int], hour: int, target: int, max_pages: int, max_id: int) -> dict:
+def waiting() -> int:
+    """Repos no judge has looked at yet (the judges' pile). Indexed, so this is instant."""
+    return db_query("select count(*) from repos where classified_by is null")[0][0]
+
+
+async def census_hour(gh, gql, known: set[int], hour: int, target: int, max_pages: int, max_id: int,
+                      pile_cap: int = 0) -> dict:
+    """Read random pages until `target` repos are added, or the judges' pile reaches `pile_cap` (0 = no cap)."""
     pages_path = OUT / "pages.jsonl"
     read = {p["since"] for p in mc.read_jsonl(pages_path)} | {p["since"] for p in mc.read_jsonl(PROBE / "pages.jsonl")}
     rng = random.Random(f"necromancer-intake-{hour}-{time.time_ns()}")
@@ -194,6 +223,9 @@ async def census_hour(gh, gql, known: set[int], hour: int, target: int, max_page
         survivors = [f for f in facts if survives(f)]
         kept += len(survivors)
         added += await store_full(gql, survivors, known, hour, "random page")
+        if pile_cap and pages % 5 == 0 and (pile := waiting()) >= pile_cap:
+            log(f"census: {pile:,} repos waiting for a judge, the cap is {pile_cap:,}; the sweep rests until the next hour")
+            return {"pages": pages, "listed": seen, "passed_sieve": kept, "added": added, "rested_at_pile": pile}
     return {"pages": pages, "listed": seen, "passed_sieve": kept, "added": added}
 
 
@@ -280,19 +312,30 @@ def mark_sieved(hits: list[tuple[dict, str]]) -> dict:
     return counts
 
 
-def sampler_hour(per_cell: int, hour: int, log_fh) -> int:
-    started = now_utc()
-    started_sql = started.strftime("%Y-%m-%d %H:%M:%S")
+def sampler_start(per_cell: int, log_fh) -> tuple[subprocess.Popen, str]:
+    """Start the hour's sampler fetch in the background, so it runs while the census does."""
+    started_sql = now_utc().strftime("%Y-%m-%d %H:%M:%S")
     cmd = [str(NECROMANCER), "fetch", "--languages", MAIN_LANGUAGES, "--per-cell", str(per_cell)]
     log(f"sampler: necromancer fetch, {per_cell} per cell")
-    proc = subprocess.run(cmd, cwd=ROOT, stdout=log_fh, stderr=subprocess.STDOUT, timeout=3000,
-                          env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    proc = subprocess.Popen(cmd, cwd=ROOT, stdout=log_fh, stderr=subprocess.STDOUT,
+                            env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    return proc, started_sql
+
+
+def sampler_finish(proc: subprocess.Popen, started_sql: str, per_cell: int, hour: int, timeout: float) -> int:
+    """Wait for the sampler fetch, record what it added and sieve it. Returns how many rows it added."""
+    try:
+        code = proc.wait(timeout=max(timeout, 1))
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        code = proc.wait()
+        log("sampler: fetch ran too long and was stopped")
     rows = db_query("select full_name, github_id, stars from repos where source = 'sampler' and fetched_at >= ?",
                     (started_sql,))
     record([{"repo": n, "github_id": g, "source": "sampler", "hour": hour, "how": f"fetch per-cell {per_cell}",
              "stars": st, "added_utc": stamp()} for n, g, st in rows])
-    if proc.returncode != 0:
-        log(f"sampler: fetch ended with code {proc.returncode} (see the log above)")
+    if code != 0:
+        log(f"sampler: fetch ended with code {code} (see the log above)")
     sieved = sieve_sampler(started_sql)
     if sieved:
         log(f"sampler: sieve marked {sum(sieved.values())} of {len(rows)} as nothing to read: {sieved}")
@@ -320,7 +363,7 @@ async def run_cmd(args) -> int:
     max_id = int(json.loads((PROBE / "run.json").read_text(encoding="utf-8"))["max_id"])
     keep_awake(True)
     started = time.time()
-    log(f"intake for {args.hours} hours: {args.census} census repos and sampler step {args.sampler_step} an hour")
+    log(f"intake for {args.hours} hours: up to {args.census} census repos an hour, resting while {args.pile_cap:,} wait for a judge; sampler step {args.sampler_step}")
     sampler_log = (OUT / "sampler.log").open("a", encoding="utf-8")
     try:
         for k in range(int(args.hours)):
@@ -338,12 +381,20 @@ async def run_cmd(args) -> int:
             known = {g for (g,) in db_query("select github_id from repos")}
             gh, gql = GitHubClient(), GraphQLClient(min_interval=0.5)
             summary = {"hour": hour, "start_utc": stamp()}
+            state["sampler_per_cell"] += args.sampler_step
+            sampler, sampler_since = sampler_start(state["sampler_per_cell"], sampler_log)
             try:
                 if not state.get("probe_seeded"):
                     summary["m2_sample_added"] = await seed_from_probe(gql, known, hour)
                     state["probe_seeded"] = True
                     save_state(state)
-                summary["census"] = await census_hour(gh, gql, known, hour, args.census, args.max_pages, max_id)
+                pile = waiting()
+                if args.pile_cap and pile >= args.pile_cap:
+                    log(f"census: {pile:,} repos waiting for a judge (cap {args.pile_cap:,}); no sweep this hour")
+                    summary["census"] = {"rested_at_pile": pile}
+                else:
+                    summary["census"] = await census_hour(gh, gql, known, hour, args.census, args.max_pages, max_id,
+                                                          args.pile_cap)
             except TokenRejectedError:
                 log("GitHub refused the project's token (401). Put a fresh one in .env; stopping.")
                 return 2
@@ -352,8 +403,7 @@ async def run_cmd(args) -> int:
             finally:
                 await gh.close()
                 await gql.close()
-            state["sampler_per_cell"] += args.sampler_step
-            summary["sampler_added"] = sampler_hour(state["sampler_per_cell"], hour, sampler_log)
+            summary["sampler_added"] = sampler_finish(sampler, sampler_since, state["sampler_per_cell"], hour, 3000)
             state["hours_done"] = hour
             save_state(state)
             summary["end_utc"] = stamp()
@@ -447,7 +497,9 @@ def main() -> int:
     run = sub.add_parser("run", help="bring repos in every hour")
     run.add_argument("--hours", type=float, default=12)
     run.add_argument("--census", type=int, default=500, help="census repos to add each hour (after the sieve)")
-    run.add_argument("--max-pages", type=int, default=60, help="most pages of GitHub's list to read in an hour")
+    run.add_argument("--pile-cap", type=int, default=20000,
+                     help="rest the sweep while this many repos wait for a judge (0 = never rest)")
+    run.add_argument("--max-pages", type=int, default=300, help="most pages of GitHub's list to read in an hour")
     run.add_argument("--sampler-step", type=int, default=3, help="extra repos per sampler cell each hour")
     sub.add_parser("status", help="what came in, and how much of it has been judged")
     sub.add_parser("sieve", help="run the census sieve once over every stored sampler row")
