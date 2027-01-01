@@ -6,7 +6,91 @@
     <description>Six well-made GitHub projects a day that nobody is looking at.</description>
     <language>en</language>
     <atom:link href="https://necromancer.surge.sh/feed.xml" rel="self" type="application/rss+xml" />
-    <lastBuildDate>Wed, 30 Dec 2026 00:00:00 +0000</lastBuildDate>
+    <lastBuildDate>Fri, 01 Jan 2027 00:00:00 +0000</lastBuildDate>
+    <item>
+      <title>mickasmt/next-saas-stripe-starter: SaaS Starter is a modular open source template providing user roles, organizations, and an admin panel.</title>
+      <link>https://github.com/mickasmt/next-saas-stripe-starter</link>
+      <description>Lead pick for 2027-01-01. TypeScript · Maintained. An open-source, modular SaaS starter built with Next.js 16, Better Auth, Drizzle, Neon and Stripe. Everything you usually rebuild on day one, auth, organizations, subscriptions, an admin panel, docs, a blog and a changelog, is here, and every part of it can be switched off or deleted for good.</description>
+      <guid isPermaLink="false">necromancer:2027-01-01:mickasmt-next-saas-stripe-starter</guid>
+      <pubDate>Fri, 01 Jan 2027 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>DDDMUC/dsh-free-search: Dsh-free-search provides a free, multi-engine web search provider for DeepSeek Harness, allowing use without official API keys.</title>
+      <link>https://github.com/DDDMUC/dsh-free-search</link>
+      <description>Pick for 2027-01-01. JavaScript · Maintained. DeepSeek Harness 免费搜索插件：无需 API key，零成本，多引擎可切换。 这是一个给 DeepSeek Harness (dsh) 添加多引擎搜索 provider 的插件，注册进 ctx.web seam。内置 web_search 工具自动选用，支持网页设置页切换引擎、配置 API key、一键测试所有引擎、弹出式命令切换引擎。</description>
+      <guid isPermaLink="false">necromancer:2027-01-01:dddmuc-dsh-free-search</guid>
+      <pubDate>Fri, 01 Jan 2027 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>bzhmacro/ISMI: ISM replicates and extends models for measuring inflation shock momentum and supply demand driven inflation.</title>
+      <link>https://github.com/bzhmacro/ISMI</link>
+      <description>Pick for 2027-01-01. Jupyter Notebook · Maintained. A readable, portable Python replication of:</description>
+      <guid isPermaLink="false">necromancer:2027-01-01:bzhmacro-ismi</guid>
+      <pubDate>Fri, 01 Jan 2027 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>DeterminateSystems/magic-nix-cache: Magic Nix Cache offers a zero-configuration binary cache for Nix within GitHub Actions workflows to save CI time.</title>
+      <link>https://github.com/DeterminateSystems/magic-nix-cache</link>
+      <description>Pick for 2027-01-01. Rust · Maintained. Save 30-50%+ of CI time without any effort or cost. Use Magic Nix Cache, a totally free and zero-configuration binary cache for Nix on GitHub Actions.</description>
+      <guid isPermaLink="false">necromancer:2027-01-01:determinatesystems-magic-nix-cache</guid>
+      <pubDate>Fri, 01 Jan 2027 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>safebucket/safebucket: Safebucket is a self-hosted file sharing platform that uses presigned URLs to allow direct uploads and downloads while bypassing the server.</title>
+      <link>https://github.com/safebucket/safebucket</link>
+      <description>Pick for 2027-01-01. Go · Maintained. An open source file sharing platform with pluggable infrastructure where files bypass the server</description>
+      <guid isPermaLink="false">necromancer:2027-01-01:safebucket-safebucket</guid>
+      <pubDate>Fri, 01 Jan 2027 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>FlipperPA/django-md-cms: Django Markdown CMS provides a flat file based CMS where all source content is stored in Markdown files.</title>
+      <link>https://github.com/FlipperPA/django-md-cms</link>
+      <description>Pick for 2027-01-01. Python · Complete. This example shows how to have django-md-cms control all the content for your site.</description>
+      <guid isPermaLink="false">necromancer:2027-01-01:flipperpa-django-md-cms</guid>
+      <pubDate>Fri, 01 Jan 2027 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>prefix-dev/rattler-build: Rattler-Build is a fast Rust tool that creates cross-platform relocatable packages from a simple recipe format.</title>
+      <link>https://github.com/prefix-dev/rattler-build</link>
+      <description>Lead pick for 2026-12-31. Rust · Maintained. The Rattler-Build tooling and library creates cross-platform relocatable binaries / packages from a simple recipe format. The recipe format is heavily inspired by conda-build and boa, and the output of a regular rattler-build run is a package that can be installed using pixi, mamba, or conda.</description>
+      <guid isPermaLink="false">necromancer:2026-12-31:prefix-dev-rattler-build</guid>
+      <pubDate>Thu, 31 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>dknowles2/ha-pitboss: PitBoss is a Home Assistant custom integration allowing interaction with PitBoss grills and smokers through various connection protocols.</title>
+      <link>https://github.com/dknowles2/ha-pitboss</link>
+      <description>Pick for 2026-12-31. Python · Maintained. Supported models can be found at See docs/SUPPORTED_GRILLS.md for a per-model breakdown of which features (lights, meat probes, primer motor, recipe mode) each grill supports in this integration. That file is auto-generated and kept in sync whenever the pytboss dependency is updated.</description>
+      <guid isPermaLink="false">necromancer:2026-12-31:dknowles2-ha-pitboss</guid>
+      <pubDate>Thu, 31 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>shinshin86/oh-my-logo: Oh-my-logo creates stunning ASCII art logos with colorful gradients for terminal banners and animations.</title>
+      <link>https://github.com/shinshin86/oh-my-logo</link>
+      <description>Pick for 2026-12-31. TypeScript · Maintained. Create stunning ASCII art logos with beautiful gradient colors in your terminal! Perfect for project banners, startup logos, or just making your terminal look awesome.</description>
+      <guid isPermaLink="false">necromancer:2026-12-31:shinshin86-oh-my-logo</guid>
+      <pubDate>Thu, 31 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>xrplevm/node: XRPL EVM Sidechain node is a fast and secure blockchain that brings web3 applications to the XRP Ledger community.</title>
+      <link>https://github.com/xrplevm/node</link>
+      <description>Pick for 2026-12-31. Go · Maintained. To learn how the XRPL EVM Sidechain works from a high-level perspective, go to the Protocol Overview section of the documentation.</description>
+      <guid isPermaLink="false">necromancer:2026-12-31:xrplevm-node</guid>
+      <pubDate>Thu, 31 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>AmauriC/tarteaucitron.js: Tarteaucitron.js is an open-source JavaScript consent manager that helps implement GDPR and RGPD requirements by managing third-party service consent.</title>
+      <link>https://github.com/AmauriC/tarteaucitron.js</link>
+      <description>Pick for 2026-12-31. JavaScript · Maintained. Add a cookie consent banner to your website and let visitors control third-party services.</description>
+      <guid isPermaLink="false">necromancer:2026-12-31:amauric-tarteaucitron-js</guid>
+      <pubDate>Thu, 31 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>S1h2i3v4a/Blog-Management: Blog Management System is a full-stack application for managing blogs using Node.js, Express.js, and MongoDB.</title>
+      <link>https://github.com/S1h2i3v4a/Blog-Management</link>
+      <description>Pick for 2026-12-31. CSS · Complete. Full-stack Blog Management System split into Frontend and Backend for seamless deployment on Vercel and Render.</description>
+      <guid isPermaLink="false">necromancer:2026-12-31:s1h2i3v4a-blog-management</guid>
+      <pubDate>Thu, 31 Dec 2026 00:00:00 +0000</pubDate>
+    </item>
     <item>
       <title>TarsLab/obsidian-tars: Tars is an Obsidian plugin that enables text generation using tag suggestions with various AI services.</title>
       <link>https://github.com/TarsLab/obsidian-tars</link>
@@ -251,90 +335,6 @@
       <description>Pick for 2026-12-25. Go · Complete. A functioning desktop testbed written in Go for flying the Ryze Tello drone via my tello package.</description>
       <guid isPermaLink="false">necromancer:2026-12-25:smerrony-telloterm</guid>
       <pubDate>Fri, 25 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>kvark/vange-rs: Vange-rs replicates the look and behavior of the Vangers game using native hardware acceleration for graphics.</title>
-      <link>https://github.com/kvark/vange-rs</link>
-      <description>Lead pick for 2026-12-24. Rust · Maintained. Vangers is a legendary game featuring unique gameplay and technical innovation. The idea of this project is to replicate the old look and behavior, but with native hardware acceleration for the graphics.</description>
-      <guid isPermaLink="false">necromancer:2026-12-24:kvark-vange-rs</guid>
-      <pubDate>Thu, 24 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>lusipad/unofficial-codex-app-offline: Codex App Offline provides offline desktop and browser modes for using OpenAI Codex.</title>
-      <link>https://github.com/lusipad/unofficial-codex-app-offline</link>
-      <description>Pick for 2026-12-24. JavaScript · Maintained. 构建时自动拉取 openai/skills，离线 seed 打包；首次 Setup 仅安装基础 profile，其余技能留在包内按需同步。</description>
-      <guid isPermaLink="false">necromancer:2026-12-24:lusipad-unofficial-codex-app-offline</guid>
-      <pubDate>Thu, 24 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>go-errors/errors: Go-errors adds stack trace support to standard Go errors, allowing error creation to include execution state.</title>
-      <link>https://github.com/go-errors/errors</link>
-      <description>Pick for 2026-12-24. Go · Maintained. This is particularly useful when you want to understand the state of execution when an error was returned unexpectedly. Use the standard library's errors package unless you need to capture a stack trace where an error is created or wrapped.</description>
-      <guid isPermaLink="false">necromancer:2026-12-24:go-errors-errors</guid>
-      <pubDate>Thu, 24 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>kzagoris/proxenos: Proxenos hosts ChatGPT locally on Linux, letting it read files, edit code, and run commands in selected workspaces.</title>
-      <link>https://github.com/kzagoris/proxenos</link>
-      <description>Pick for 2026-12-24. Kotlin · Maintained. Proxenos for ChatGPT. In ancient Greece a proxenos was a citizen who hosted and acted for a foreign city's envoys; this one hosts ChatGPT on your machine.</description>
-      <guid isPermaLink="false">necromancer:2026-12-24:kzagoris-proxenos</guid>
-      <pubDate>Thu, 24 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>arakesh7/cagrx: CagrX is a Python library to download and analyze Indian mutual fund data for performance metrics.</title>
-      <link>https://github.com/arakesh7/cagrx</link>
-      <description>Pick for 2026-12-24. Python · Maintained. No Cap, only CAGR, Calculate Mutual fund Returns Like a Pro</description>
-      <guid isPermaLink="false">necromancer:2026-12-24:arakesh7-cagrx</guid>
-      <pubDate>Thu, 24 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>lotsoftick/openclaw_client: OpenClaw Client provides a web interface to create, manage, and chat with multiple OpenClaw AI agents.</title>
-      <link>https://github.com/lotsoftick/openclaw_client</link>
-      <description>Pick for 2026-12-24. TypeScript · Maintained. A web-based chat interface for OpenClaw AI agents. Create multiple agents, manage conversations, upload files, and stream AI responses in real time, all through a clean, modern UI.</description>
-      <guid isPermaLink="false">necromancer:2026-12-24:lotsoftick-openclaw-client</guid>
-      <pubDate>Thu, 24 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>Traitome/oxo-flow: Oxoflow is a verifiable bioinformatics pipeline engine that compiles declarative workflows into static Directed Acyclic Graphs.</title>
-      <link>https://github.com/Traitome/oxo-flow</link>
-      <description>Lead pick for 2026-12-23. Rust · Maintained. The verifiable bioinformatics workflow engine for AI-native science, declarative TOML compiled to a static DAG, machine-checkable evidence at every gate, and an AI companion whose generated pipelines must pass those gates.</description>
-      <guid isPermaLink="false">necromancer:2026-12-23:traitome-oxo-flow</guid>
-      <pubDate>Wed, 23 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>maxfield-allison/dnsweaver: Dnsweaver automatically manages DNS records for containers, VMs, and clusters across multiple sources and providers.</title>
-      <link>https://github.com/maxfield-allison/dnsweaver</link>
-      <description>Pick for 2026-12-23. Go · Maintained. dnsweaver reads hostnames from seven sources and writes records to twelve DNS providers. A container starts with a Traefik label or a Proxmox VM boots, and the record appears; when they go away, so does it. Internal and external records come from the same labels, so split-horizon costs nothing extra.</description>
-      <guid isPermaLink="false">necromancer:2026-12-23:maxfield-allison-dnsweaver</guid>
-      <pubDate>Wed, 23 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>MouseLand/facemap: Facemap is a framework for predicting neural activity from mouse orofacial movements tracked by pose estimation or video SVD.</title>
-      <link>https://github.com/MouseLand/facemap</link>
-      <description>Pick for 2026-12-23. Python · Maintained. Facemap is a framework for predicting neural activity from mouse orofacial movements. It includes a pose estimation model for tracking distinct keypoints on the mouse face, a neural network model for predicting neural activity using the pose estimates, and also can be used compute the singular value decomposition…</description>
-      <guid isPermaLink="false">necromancer:2026-12-23:mouseland-facemap</guid>
-      <pubDate>Wed, 23 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>QoderAI/better-harness: Better Harness is an open-source platform for running controlled experiments and analyzing the workflow around coding agents.</title>
-      <link>https://github.com/QoderAI/better-harness</link>
-      <description>Pick for 2026-12-23. JavaScript · Maintained. Analyze and improve your coding workflow with: Claude Code, Codex Desktop, Codex CLI, Qoder Desktop/CLI, Cursor, or GitHub Copilot CLI.</description>
-      <guid isPermaLink="false">necromancer:2026-12-23:qoderai-better-harness</guid>
-      <pubDate>Wed, 23 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>yogeshalai/flutter-testsmith: Flutter Testsmith is an AI native testing platform that validates the entire chain from user action to UI state.</title>
-      <link>https://github.com/yogeshalai/flutter-testsmith</link>
-      <description>Pick for 2026-12-23. Dart · Maintained. An AI-native testing platform for Flutter. Where a conventional end-to-end tool validates user action -&gt; expected result, this one is being built to validate the whole chain:</description>
-      <guid isPermaLink="false">necromancer:2026-12-23:yogeshalai-flutter-testsmith</guid>
-      <pubDate>Wed, 23 Dec 2026 00:00:00 +0000</pubDate>
-    </item>
-    <item>
-      <title>0xkinno/honorar: Honorar pays writers for exact sentences an AI quotes, providing verifiable proof of earning on Arc.</title>
-      <link>https://github.com/0xkinno/honorar</link>
-      <description>Pick for 2026-12-23. TypeScript · Complete. Per-stream royalties, for the words AI reads. Settled in USDC on Arc.</description>
-      <guid isPermaLink="false">necromancer:2026-12-23:0xkinno-honorar</guid>
-      <pubDate>Wed, 23 Dec 2026 00:00:00 +0000</pubDate>
     </item>
   </channel>
 </rss>

@@ -1,7 +1,7 @@
 """Write the static site's data: data/repos.js, data/pool.js, feed.xml and sitemap.xml.
 
-``repos.js`` is kept small: only the repos the feed, the schedule and the
-shelves point at. ``pool.js`` holds every eligible repo for searching and is
+``repos.js`` is kept small: only the repos the feed, the schedule, the
+shelves and the home page terminal point at. ``pool.js`` holds every eligible repo for searching and is
 loaded lazily by the site. Both are classic scripts, so the site still works
 from ``file://``.
 """
@@ -39,6 +39,10 @@ KNOWN_SUGGESTIONS = [
     ("automate pull requests across many repos", "jelmer/silver-platter"),
     ("a background job queue for Node", "nestjs/bull"),
 ]
+
+#: The answers to the home page terminal's search (js/rite.js QUERY and FALLBACK). The terminal is drawn
+#: before pool.js arrives, so these ship in repos.js while they are eligible.
+TERMINAL_REPOS = {"jelmer/silver-platter", "janitor-team/janitor", "palantir/go-githubapp"}
 
 _GENERIC_TOPICS = {"hacktoberfest", "awesome", "awesome-list", "cli", "library", "api", "tool", "tools", "framework"}
 
@@ -196,6 +200,7 @@ def build_site(session: Session, today: date | None = None) -> dict:
 
     pool_rows = session.scalars(select(Repo).where(*eligible_filter()).order_by(*best_first())).all()
     pool = [public_repo(r, slugs.get(r.domain_id)) for r in pool_rows]
+    used |= {r.id for r in pool_rows if r.full_name.lower() in TERMINAL_REPOS}
     # Picks made before a repo lost its eligibility still need their card.
     extra = session.scalars(select(Repo).where(Repo.id.in_(used - {r.id for r in pool_rows}))).all()
     by_id = {r.id: s for r, s in zip(pool_rows, pool, strict=True)}

@@ -257,7 +257,7 @@
       });
       lines.push(BLANK, outLine(N.esc('  ' + rows.length + ' found, ranked by what they do'), 't-dim'));
     } else {
-      lines.push(outLine('  nothing in this small sample answers that', 't-dim'));
+      lines.push(outLine('  nothing we have dug up answers that yet', 't-dim'));
     }
     lines.push(BLANK);
 

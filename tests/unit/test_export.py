@@ -188,6 +188,15 @@ def test_site_with_no_picks_yet(tmp_db):
     assert d["feed"]["lead"] is None and d["feed"]["picks"] == [] and d["feed"]["schedule"] == {}
 
 
+def test_terminal_answers_ship_in_repos_js(tmp_db):
+    add(tmp_db, 1, full_name="jelmer/silver-platter")
+    add(tmp_db, 2, full_name="palantir/go-githubapp", status=RepoStatus.DEAD)
+    add(tmp_db, 3)
+    tmp_db.commit()
+    names = {r["full_name"] for r in build_site(tmp_db, TODAY)["data"]["repos"]}
+    assert names == {"jelmer/silver-platter"}  # not eligible, not a terminal answer: left to pool.js
+
+
 def test_js_literal_is_script_safe_json():
     text = js_literal({"a": "</script><!-- x  "})
     assert "</" not in text and "<!--" not in text and " " not in text
